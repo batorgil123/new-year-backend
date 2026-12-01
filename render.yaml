@@ -1,0 +1,24 @@
+# Render Blueprint — https://render.com/docs/blueprint-spec
+# Repo-г Render-д холбоод "New → Blueprint" сонгоход энэ файлыг автоматаар уншина.
+services:
+  - type: web
+    name: summer-event-backend
+    runtime: node
+    plan: free
+    # devDependencies (nest cli, eslint) build-д хэрэгтэй тул --prod=false
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm run build
+    startCommand: node dist/main
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Нууц утгуудыг Render dashboard дээр гараар оруулна (sync: false)
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: mcsevent
+      - key: JWT_SECRET
+        generateValue: true
+      # Frontend-үүд deploy болсны дараа бодит domain-уудаар солино
+      - key: CORS_ORIGINS
+        value: http://localhost:3000,http://localhost:3001

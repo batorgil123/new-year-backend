@@ -1,106 +1,53 @@
 import {
+  BadRequestException,
   Body,
   Controller,
-  ForbiddenException,
-  Get,
-  Headers,
-  NotFoundException,
+  HttpCode,
   Post,
-  ServiceUnavailableException,
-  UnauthorizedException,
 } from '@nestjs/common';
-import { isDevMode } from '../games/dev-mode';
 import { AuthService } from './auth.service';
-import type { AdminInfo, LoginResult, UserLoginResult } from './auth.types';
-import {
-  domainAllowed,
-  entraConfig,
-  MicrosoftTokenError,
-  type MicrosoftClaims,
-  verifyMicrosoftIdToken,
-} from './microsoft';
+import { normalizeEmail, passwordProblem } from './email';
+import type { EmailCheckResult, UserLoginResult } from './auth.types';
 
+/**
+ * Имэйл + нууц үгээр нэвтрэх:
+ * 1) POST /auth/check — имэйл шинэ үү (нууц үг үүсгэнэ) эсвэл нууц үгтэй юу (нэвтэрнэ)
+ * 2) POST /auth/register эсвэл POST /auth/login — JWT (7 хоног) буцаана.
+ * Токеныг хүсэлт бүрт `Authorization: Bearer <token>` header-ээр явуулна.
+ */
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @Post('login')
-  async login(
-    @Body() body: { email?: string; password?: string },
-  ): Promise<LoginResult> {
-    const result = await this.authService.login(
-      body.email ?? '',
-      body.password ?? '',
-    );
-    if (!result) {
-      throw new UnauthorizedException('Имэйл эсвэл нууц үг буруу');
-    }
-    return result;
+  @Post('check')
+  @HttpCode(200)
+  check(@Body() body: { email?: unknown }): Promise<EmailCheckResult> {
+    return this.authService.check(this.email(body));
   }
 
-  /**
-   * What the browser needs to start Outlook sign-in. Served at runtime rather than baked
-   * into the web build, so one image works in every environment. IDs only, no secrets.
-   */
-  @Get('microsoft/config')
-  microsoftConfig() {
-    const config = entraConfig();
-    return config
-      ? {
-          configured: true,
-          tenantId: config.tenantId,
-          clientId: config.clientId,
-        }
-      : { configured: false };
-  }
-
-  /** Company Outlook sign-in (GAMES_SPEC §4): the browser sends Microsoft's ID token. */
-  @Post('microsoft')
-  async microsoft(
-    @Body() body: { idToken?: string },
+  @Post('register')
+  @HttpCode(200)
+  register(
+    @Body() body: { email?: unknown; password?: unknown },
   ): Promise<UserLoginResult> {
-    const config = entraConfig();
-    if (!config)
-      throw new ServiceUnavailableException(
-        'Microsoft нэвтрэлт тохируулагдаагүй байна',
-      );
-    let claims: MicrosoftClaims;
-    try {
-      claims = await verifyMicrosoftIdToken(body?.idToken ?? '', config);
-    } catch (e) {
-      if (e instanceof MicrosoftTokenError || e instanceof SyntaxError)
-        throw new UnauthorizedException('Microsoft нэвтрэлт баталгаажсангүй');
-      throw e;
-    }
-    if (!domainAllowed(claims.email, config))
-      throw new ForbiddenException(
-        'Зөвхөн байгууллагын Outlook хаягаар нэвтэрнэ',
-      );
-    return this.authService.loginMicrosoft(claims);
+    const email = this.email(body);
+    const problem = passwordProblem(body?.password);
+    if (problem) throw new BadRequestException(problem);
+    return this.authService.register(email, body.password as string);
   }
 
-  /**
-   * Email-only sign-in, no password. Anyone could sign in as a colleague with it, so since
-   * Outlook sign-in it only works in developer mode (NODE_ENV=development + DEV_MODE=true).
-   */
-  @Post('user/login')
-  async userLogin(@Body() body: { email?: string }): Promise<UserLoginResult> {
-    if (!isDevMode()) throw new NotFoundException();
-    const result = await this.authService.loginUser(body.email ?? '');
-    if (!result) {
-      throw new UnauthorizedException('Ийм имэйлтэй оролцогч олдсонгүй');
-    }
-    return result;
+  @Post('login')
+  @HttpCode(200)
+  login(
+    @Body() body: { email?: unknown; password?: unknown },
+  ): Promise<UserLoginResult> {
+    const password = typeof body?.password === 'string' ? body.password : '';
+    return this.authService.login(this.email(body), password);
   }
 
-  /** Хадгалсан токен хүчинтэй эсэхийг шалгана (session сэргээхэд) */
-  @Get('me')
-  async me(@Headers('authorization') auth?: string): Promise<AdminInfo> {
-    const token = auth?.startsWith('Bearer ') ? auth.slice(7) : '';
-    const payload = token ? await this.authService.verify(token) : null;
-    if (!payload) {
-      throw new UnauthorizedException('Токен хүчингүй эсвэл хугацаа дууссан');
-    }
-    return { email: payload.email, name: payload.name };
+  private email(body: { email?: unknown } | undefined): string {
+    const email = normalizeEmail(body?.email);
+    if (!email) throw new BadRequestException('Имэйл хаяг буруу байна');
+    return email;
   }
 }

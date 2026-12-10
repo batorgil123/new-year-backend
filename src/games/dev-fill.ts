@@ -81,11 +81,6 @@ export function fakeLeaderboard(upToDay: string, count = 170, seed = 'fill') {
       company: 'TechPack',
       initials: 'ФА',
       color: '#3b4a6b',
-      teamId: 0,
-      tentNo: 0,
-      busNo: 0,
-      tableNo: 0,
-      captain: false,
       createdAt: new Date(),
     });
 

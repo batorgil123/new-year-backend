@@ -67,7 +67,7 @@ async function main() {
 
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('MONGODB_URI is not set');
-  await connect(uri, { dbName: process.env.MONGODB_DB ?? 'mcsevent' });
+  await connect(uri, { dbName: process.env.MONGODB_DB ?? 'new-year' });
 
   const Question = model('TriviaQuestionEntity', TriviaQuestionSchema);
   const Puzzle = model('PuzzleEntity', PuzzleSchema);

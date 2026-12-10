@@ -16,9 +16,12 @@ services:
       - key: MONGODB_URI
         sync: false
       - key: MONGODB_DB
-        value: mcsevent
+        value: new-year
       - key: JWT_SECRET
         generateValue: true
       # Frontend-үүд deploy болсны дараа бодит domain-уудаар солино
       - key: CORS_ORIGINS
-        value: http://localhost:3000,http://localhost:3001
+        value: http://localhost:3000
+      # Имэйл + нууц үгээр нэвтрэх: зөвшөөрөгдсөн домэйн (жишээ нь techpack.mn)
+      - key: ALLOWED_EMAIL_DOMAINS
+        sync: false

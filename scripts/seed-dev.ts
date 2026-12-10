@@ -20,7 +20,7 @@ async function main() {
     );
   }
   await connect(process.env.MONGODB_URI!, {
-    dbName: process.env.MONGODB_DB ?? 'mcsevent',
+    dbName: process.env.MONGODB_DB ?? 'new-year',
   });
   const User = model('UserEntity', UserSchema);
   for (const t of TEST_USERS) {
@@ -41,11 +41,6 @@ async function main() {
           company: 'TechPack',
           initials: `Т${t.n}`,
           color: t.color,
-          teamId: 0,
-          tentNo: 0,
-          busNo: 0,
-          tableNo: 0,
-          captain: false,
           createdAt: new Date(),
         },
       },

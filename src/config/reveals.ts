@@ -4,8 +4,8 @@
 export const REVEALS = {
   /** Хөтөлбөр (Run of Show) */
   agenda: '2026-12-21T00:00:00+08:00',
-  /** Баг (The Crew) */
-  team: '2026-12-21T00:00:00+08:00',
+  /** Ширээ (Your Table): нэг ширээнд суух хүмүүс */
+  table: '2026-12-21T00:00:00+08:00',
 } as const;
 
 export type RevealId = keyof typeof REVEALS;

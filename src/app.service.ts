@@ -4,8 +4,8 @@ import { Injectable } from '@nestjs/common';
 export class AppService {
   getHello(): { message: string; service: string } {
     return {
-      message: 'Summer Event API ажиллаж байна 🎉',
-      service: 'summer-event-backend',
+      message: 'New Year Event API ажиллаж байна 🎉',
+      service: 'new-year-backend',
     };
   }
 

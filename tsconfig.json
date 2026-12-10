@@ -15,6 +15,10 @@
     "outDir": "./dist",
     "incremental": true,
     "skipLibCheck": true,
+    // Explicit so TypeScript 6 (VS Code) matches the project's TypeScript 5.9:
+    // TS 6 turns `strict` on by default and no longer includes @types automatically.
+    "strict": false,
+    "types": ["node", "jest"],
     "strictNullChecks": true,
     "forceConsistentCasingInFileNames": true,
     "noImplicitAny": false,

@@ -1,25 +1,33 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
-  UnauthorizedException,
 } from '@nestjs/common';
-import type { Request } from 'express';
-import { AuthService } from './auth.service';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { UserEntity } from '../db/schemas';
+import { UserGuard, type UserRequest } from './user.guard';
 
-/** Админы JWT токен шаарддаг endpoint-уудад ашиглана */
+/**
+ * Админ (users.isAdmin) шаардлагатай endpoint-ууд — жишээ нь нууц үг шинэчлэх.
+ * Эрхийг хүсэлт бүрт DB-ээс шалгана, тиймээс эрхийг хасмагц шууд үйлчилнэ.
+ */
 @Injectable()
 export class AdminGuard implements CanActivate {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly userGuard: UserGuard,
+    @InjectModel(UserEntity.name) private readonly users: Model<UserEntity>,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<Request>();
-    const auth = req.headers.authorization;
-    const token = auth?.startsWith('Bearer ') ? auth.slice(7) : '';
-    const payload = token ? await this.authService.verify(token) : null;
-    if (!payload) {
-      throw new UnauthorizedException('Админ эрх шаардлагатай');
-    }
+    await this.userGuard.canActivate(context);
+    const req = context.switchToHttp().getRequest<UserRequest>();
+    const admin = await this.users.exists({
+      id: req.portalUser.sub,
+      isAdmin: true,
+    });
+    if (!admin) throw new ForbiddenException('Зөвхөн админд');
     return true;
   }
 }

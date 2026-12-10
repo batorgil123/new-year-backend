@@ -11,12 +11,12 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { AdminGuard } from '../auth/admin.guard';
 import { UserGuard, type UserRequest } from '../auth/user.guard';
 import { UserEntity } from '../db/schemas';
 import { REVEALS, isRevealId } from '../config/reveals';
 import { previewReveal, requestNow } from '../games/dev-mode';
-import { SAMPLE_AGENDA, teamFor } from './reveal-content';
+import { OrganizerGuard } from '../games/organizer.guard';
+import { SAMPLE_AGENDA, tableFor } from './reveal-content';
 
 const calendar = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Ulaanbaatar',
@@ -37,13 +37,13 @@ export class WinterController {
     @InjectModel(UserEntity.name) private readonly users: Model<UserEntity>,
   ) {}
 
-  /** Profile without the team: that only comes from /winter/reveal/team after its date. */
+  /** Profile without the table: that only comes from /winter/reveal/table after its date. */
   @Get('me')
   @UseGuards(UserGuard)
   async profile(@Req() req: UserRequest) {
     const user = await this.users
       .findOne({ id: req.portalUser.sub })
-      .select('name company hiredOn winterHighlights')
+      .select('name company hiredOn winterHighlights isAdmin')
       .lean();
     if (!user) throw new NotFoundException('Оролцогч олдсонгүй');
     return {
@@ -51,6 +51,8 @@ export class WinterController {
       company: user.company,
       hiredOn: user.hiredOn ?? null,
       highlights: user.winterHighlights ?? [],
+      // Админд зөвхөн нууц үг тохируулах дэлгэц харагдана
+      admin: !!user.isAdmin,
     };
   }
 
@@ -70,12 +72,13 @@ export class WinterController {
       return { id, revealAt, open: true, content: SAMPLE_AGENDA };
     const user = await this.users
       .findOne({ id: req.portalUser.sub })
-      .select('name winterTeam tableNo')
+      .select('name tableNo')
       .lean();
     if (!user) throw new NotFoundException('Оролцогч олдсонгүй');
-    const teammates = user.winterTeam
+    // Нэг ширээнд суусан хүмүүс нэг групп
+    const tablemates = user.tableNo
       ? await this.users
-          .find({ winterTeam: user.winterTeam })
+          .find({ tableNo: user.tableNo })
           .select('name -_id')
           .sort({ name: 1 })
           .lean()
@@ -84,20 +87,21 @@ export class WinterController {
       id,
       revealAt,
       open: true,
-      content: teamFor({
+      content: tableFor({
         ...user,
-        teammates: teammates.map(({ name }) => name),
+        tablemates: tablemates.map(({ name }) => name),
       }),
     };
   }
 
+  /** Зохион байгуулагч оролцогчийн шинэ жилийн профайлыг тохируулна */
   @Post('profile')
-  @UseGuards(AdminGuard)
+  @UseGuards(OrganizerGuard)
   async configure(
     @Body()
     body: {
       email?: string;
-      team?: string;
+      table?: number | null;
       hiredOn?: string;
       highlights?: string[];
     },
@@ -105,8 +109,13 @@ export class WinterController {
     if (typeof body?.email !== 'string')
       throw new BadRequestException('Имэйл шаардлагатай');
     const fields: Partial<UserEntity> = {};
-    if (typeof body.team === 'string')
-      fields.winterTeam = body.team.trim().slice(0, 80);
+    if (body.table !== undefined) {
+      // null эсвэл 0 = ширээ хуваарилаагүй
+      const table = body.table ?? 0;
+      if (!Number.isInteger(table) || table < 0 || table > 999)
+        throw new BadRequestException('Ширээний дугаар 1–999 бүхэл тоо байна');
+      fields.tableNo = table;
+    }
     if (body.hiredOn !== undefined) {
       const date = body.hiredOn;
       if (

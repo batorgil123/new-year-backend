@@ -1,31 +1,9 @@
-// Нэвтрэлтийн API төрлүүд (админ + оролцогч)
-
-export interface AdminInfo {
-  email: string;
-  name: string;
-}
-
-export interface LoginResult {
-  token: string;
-  /** Токен дуусах хугацаа (Unix ms) */
-  expiresAt: number;
-  admin: AdminInfo;
-}
-
-export interface AdminJwtPayload {
-  sub: string;
-  email: string;
-  name: string;
-  role: 'admin';
-}
-
-/* ===== Оролцогчийн нэвтрэлт (имэйлээр, нууц үггүй) ===== */
+// Нэвтрэлтийн API төрлүүд (имэйл + нууц үг)
 
 export interface PortalUserInfo {
   id: string;
   name: string;
   email: string;
-  teamId: number;
 }
 
 export interface UserLoginResult {
@@ -36,9 +14,17 @@ export interface UserLoginResult {
 }
 
 export interface UserJwtPayload {
-  /** Оролцогчийн id (жишээ: u2-1) */
+  /** Оролцогчийн id */
   sub: string;
   email: string;
   name: string;
   role: 'user';
+}
+
+/**
+ * POST /auth/check хариу: `register` — нууц үг хараахан үүсгээгүй (шинэ хэрэглэгч),
+ * `login` — нууц үгээрээ нэвтэрнэ.
+ */
+export interface EmailCheckResult {
+  next: 'register' | 'login';
 }

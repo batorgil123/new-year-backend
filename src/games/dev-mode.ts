@@ -22,7 +22,7 @@ export function requestNow(req: Request): Date {
   return new Date();
 }
 
-/** Header the DEV panel sends to see the agenda and team screens before their reveal date. */
+/** Header the DEV panel sends to see the agenda and table screens before their reveal date. */
 export const DEV_PREVIEW_REVEAL_HEADER = 'x-dev-preview-reveal';
 
 export const previewReveal = (req: Request): boolean =>

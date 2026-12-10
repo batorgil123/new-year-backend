@@ -64,7 +64,7 @@ Repo-д `render.yaml` blueprint байгаа тул Render дээр дараах
 1. **Repo холбох.** Render нь GitHub / GitLab.com / Bitbucket-тэй шууд холбогдоно. Одоогийн remote (`gitlab.techpack.mn`) нь self-hosted тул кодыг GitHub (эсвэл GitLab.com) дээр mirror хийх шаардлагатай:
 
    ```bash
-   git remote add render git@github.com:<org>/summer-event-backend.git
+   git remote add render git@github.com:<org>/new-year-backend.git
    git push render main
    ```
 
@@ -73,13 +73,22 @@ Repo-д `render.yaml` blueprint байгаа тул Render дээр дараах
    - Start: `node dist/main`
    - Health check: `/api/health`
 
-3. **Орчны хувьсагч.** `MONGODB_URI`-г dashboard дээр гараар оруулна (Atlas connection string). `JWT_SECRET`-ийг Render автоматаар үүсгэнэ. Frontend-үүд deploy болсны дараа `CORS_ORIGINS`-ийг бодит domain-уудаар солино (таслалаар тусгаарлана).
+3. **Орчны хувьсагч.** `MONGODB_URI`-г dashboard дээр гараар оруулна (Atlas connection string). `JWT_SECRET`-ийг Render автоматаар үүсгэнэ (prod дээр байхгүй бол сервер асахгүй). Frontend deploy болсны дараа `CORS_ORIGINS`-ийг бодит domain-аар солино. Нэвтрэх боломжтой домэйныг `ALLOWED_EMAIL_DOMAINS`-д оруулна: `techpack.mn` — яг тэр домэйн, `.mn` — `.mn`-ээр төгссөн бүх имэйл.
 
 4. **MongoDB Atlas Network Access.** Render-ийн outbound IP-үүдийг (эсвэл `0.0.0.0/0`) Atlas-ын IP allowlist-д нэмнэ, эс бөгөөс холболт timeout болно.
 
-5. **Seed.** Шаардлагатай бол локалоос нэг удаа ажиллуулна: `pnpm seed` (`.env`-д Atlas URI заасан байх).
+5. **Seed.** Тоглоомын контентыг локалоос ажиллуулна: `pnpm seed:content` (`.env`-д Atlas URI заасан байх).
 
 API нь `https://<service>.onrender.com/api` хаягаар нээгдэнэ. Free plan дээр 15 минут идэвхгүй байвал унтарч, дараагийн хүсэлт дээр ~1 минут сэрдэгийг анхаарна уу.
+
+## Нэвтрэлт (имэйл + нууц үг)
+
+1. `POST /api/auth/check` `{ email }` → `{ next: "register" | "login" }`. Зөвхөн `ALLOWED_EMAIL_DOMAINS`-ийн имэйл (бусад нь `403`).
+2. Шинэ хэрэглэгч (нууц үггүй): `POST /api/auth/register` `{ email, password }` — нууц үг (4–8 тэмдэгт) үүсгээд нэвтэрнэ. Хэрэглэгч байхгүй бол үүснэ. Нууц үг аль хэдийн байвал `409`.
+3. Дараагийн удаа: `POST /api/auth/login` `{ email, password }`. 5 удаа дараалан буруу бол 5 минут түгжинэ (`429`).
+4. Амжилттай бол `{ token, expiresAt, user }` (JWT, 7 хоног). Бусад хүсэлтэд `Authorization: Bearer <token>` header явуулна.
+
+Нууц үгийг scrypt-ээр (`salt:hash`) `users.passwordHash`-д хадгална, бусад API-д хэзээ ч буцаахгүй (`select: false`).
 
 ## Resources
 

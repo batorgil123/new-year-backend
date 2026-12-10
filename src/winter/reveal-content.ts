@@ -1,4 +1,4 @@
-// Agenda and team screens. This used to live in the browser bundle; it moved here so
+// Agenda and table screens. This used to live in the browser bundle; it moved here so
 // nothing of it reaches the browser before its reveal date (config/reveals.ts).
 // Everything marked `sample` is placeholder until the organisers send the real content.
 
@@ -8,11 +8,11 @@ export type AgendaContent = {
   games: { icon: string; title: string; text: string }[];
 };
 
-export type TeamContent = {
+/** Хэрэглэгчийн ширээ: баг гэж байхгүй, нэг ширээнд суусан хүмүүс нэг групп */
+export type TableContent = {
   sample: boolean;
-  name: string;
-  members: string[];
   table: number | null;
+  members: string[];
   gameTime: string;
 };
 
@@ -22,7 +22,7 @@ export const SAMPLE_AGENDA: AgendaContent = {
     { time: '18:00', title: 'Зочдыг угтах' },
     { time: '18:30', title: 'TechPack-ийн 5 жилийн ойн нээлт' },
     { time: '19:00', title: 'Таван жилийн онцлох мөчүүд' },
-    { time: '19:30', title: 'Багийн тоглоом' },
+    { time: '19:30', title: 'Ширээ хоорондын тоглоом' },
     { time: '20:30', title: 'Шагнал гардуулах' },
     { time: '21:00', title: 'Шинэ жилийн баярын хөтөлбөр' },
   ],
@@ -30,7 +30,7 @@ export const SAMPLE_AGENDA: AgendaContent = {
     {
       icon: 'snow',
       title: 'Цасан бөмбөг',
-      text: 'Багаараа өрсөлдөх хурдны тоглоом · 19:30',
+      text: 'Ширээгээрээ өрсөлдөх хурдны тоглоом · 19:30',
     },
     {
       icon: 'cup',
@@ -41,37 +41,34 @@ export const SAMPLE_AGENDA: AgendaContent = {
   ],
 };
 
-const SAMPLE_TEAMS = [
-  { name: 'TEAM 1', members: ['Ану', 'Тэмүүлэн', 'Мөнхөө'] },
-  { name: 'Polaris', members: ['Номин', 'Энхээ', 'Саруул'] },
-  { name: '3-р баг', members: ['Хулан', 'Билгүүн', 'Төгөлдөр'] },
+const SAMPLE_TABLES = [
+  { table: 3, members: ['Ану', 'Тэмүүлэн', 'Мөнхөө'] },
+  { table: 6, members: ['Номин', 'Энхээ', 'Саруул'] },
+  { table: 9, members: ['Хулан', 'Билгүүн', 'Төгөлдөр'] },
 ];
 const GAME_TIME = '19:30';
 
-/** The player's real team, or a sample one picked from their name until teams are set. */
-export function teamFor(user: {
+/** Хэрэглэгчийн жинхэнэ ширээ, эсвэл ширээ хуваарилагдах хүртэл нэрээр сонгосон жишээ ширээ. */
+export function tableFor(user: {
   name: string;
-  winterTeam?: string | null;
   tableNo?: number;
-  teammates: string[];
-}): TeamContent {
-  if (user.winterTeam)
+  tablemates: string[];
+}): TableContent {
+  if (user.tableNo)
     return {
       sample: false,
-      name: user.winterTeam,
-      members: user.teammates,
-      table: user.tableNo || null,
+      table: user.tableNo,
+      members: user.tablemates,
       gameTime: GAME_TIME,
     };
   const index =
     Array.from(user.name).reduce((s, c) => s + (c.codePointAt(0) ?? 0), 0) %
-    SAMPLE_TEAMS.length;
-  const team = SAMPLE_TEAMS[index];
+    SAMPLE_TABLES.length;
+  const sample = SAMPLE_TABLES[index];
   return {
     sample: true,
-    name: team.name,
-    members: [user.name, ...team.members],
-    table: (index + 1) * 3,
+    table: sample.table,
+    members: [user.name, ...sample.members],
     gameTime: GAME_TIME,
   };
 }

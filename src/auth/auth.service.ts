@@ -1,13 +1,27 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
+import { randomUUID } from 'crypto';
 import { Model } from 'mongoose';
-import { AdminEntity, UserEntity } from '../db/schemas';
-import type { MicrosoftClaims } from './microsoft';
-import { verifyPassword } from './password';
+import { UserEntity } from '../db/schemas';
+import {
+  LOCK_MS,
+  MAX_FAILED_LOGINS,
+  allowedDomains,
+  domainAllowed,
+  initialsOf,
+  nameFromEmail,
+} from './email';
+import { hashPassword, verifyPassword } from './password';
 import type {
-  AdminJwtPayload,
-  LoginResult,
+  EmailCheckResult,
   UserJwtPayload,
   UserLoginResult,
 } from './auth.types';
@@ -21,31 +35,120 @@ export class AuthService {
     private readonly jwtService: JwtService,
     @InjectModel(UserEntity.name)
     private readonly userModel: Model<UserEntity>,
-    @InjectModel(AdminEntity.name)
-    private readonly adminModel: Model<AdminEntity>,
   ) {}
 
-  /** Админ имэйл + нууц үгээрээ нэвтэрнэ — admins collection-с шалгана */
-  async login(email: string, password: string): Promise<LoginResult | null> {
-    const clean = email?.trim().toLowerCase();
-    if (!clean || !password) return null;
-    const admin = await this.adminModel.findOne({ email: clean }).lean();
-    if (!admin || !verifyPassword(password, admin.passwordHash)) return null;
-    const payload: AdminJwtPayload = {
-      sub: admin.id,
-      email: admin.email,
-      name: admin.name,
-      role: 'admin',
-    };
-    const token = await this.jwtService.signAsync(payload);
-    return {
-      token,
-      expiresAt: Date.now() + TOKEN_TTL_MS,
-      admin: { email: admin.email, name: admin.name },
-    };
+  private assertDomain(email: string) {
+    if (!domainAllowed(email, allowedDomains())) {
+      throw new ForbiddenException('Зөвхөн байгууллагын имэйлээр нэвтэрнэ');
+    }
   }
 
-  /** Оролцогч имэйлээрээ нэвтэрнэ — нэг нэвтрэлт 7 хоног хүчинтэй */
+  /** Алхам 1: энэ имэйл нууц үг үүсгэх үү, эсвэл нууц үгээрээ нэвтрэх үү */
+  async check(email: string): Promise<EmailCheckResult> {
+    this.assertDomain(email);
+    const hasPassword = await this.userModel.exists({
+      email,
+      passwordHash: { $exists: true },
+    });
+    return { next: hasPassword ? 'login' : 'register' };
+  }
+
+  /**
+   * Шинэ хэрэглэгч (эсвэл нууц үггүй байсан хэрэглэгч) нууц үгээ үүсгэнэ. Нууц үг аль хэдийн
+   * байвал 409 — өөр хүний нууц үгийг дарж бичихгүй.
+   */
+  async register(email: string, password: string): Promise<UserLoginResult> {
+    this.assertDomain(email);
+    const name = nameFromEmail(email);
+    // Байхгүй бол үүсгэнэ (нууц үггүйгээр); дараа нь нууц үгийг зөвхөн хоосон үед тавина
+    await this.userModel.updateOne(
+      { email },
+      {
+        $setOnInsert: {
+          id: `u-${randomUUID()}`,
+          name,
+          email,
+          company: 'TechPack',
+          initials: initialsOf(name),
+          color: '#2c7682',
+          createdAt: new Date(),
+        },
+      },
+      { upsert: true },
+    );
+    const set = await this.userModel.updateOne(
+      { email, passwordHash: { $exists: false } },
+      {
+        $set: { passwordHash: hashPassword(password), failedLogins: 0 },
+        $unset: { lockedUntil: '' },
+      },
+    );
+    if (!set.modifiedCount) {
+      throw new ConflictException(
+        'Энэ имэйл нууц үгтэй байна. Нууц үгээрээ нэвтэрнэ үү',
+      );
+    }
+    return this.issueToken(email);
+  }
+
+  /** Нууц үгээр нэвтэрнэ. 5 удаа дараалан буруу бол 5 минут түгжинэ */
+  async login(email: string, password: string): Promise<UserLoginResult> {
+    const invalid = () =>
+      new UnauthorizedException('Имэйл эсвэл нууц үг буруу');
+    const user = await this.userModel
+      .findOne({ email })
+      .select('+passwordHash +failedLogins +lockedUntil')
+      .lean();
+    if (!user?.passwordHash) throw invalid();
+
+    if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+      const minutes = Math.ceil(
+        (user.lockedUntil.getTime() - Date.now()) / 60_000,
+      );
+      throw new HttpException(
+        `Олон удаа буруу оруулсан тул ${minutes} минутын дараа дахин оролдоно уу`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    if (!verifyPassword(password, user.passwordHash)) {
+      const updated = await this.userModel
+        .findOneAndUpdate(
+          { email },
+          { $inc: { failedLogins: 1 } },
+          { new: true, projection: { failedLogins: 1 } },
+        )
+        .lean();
+      if ((updated?.failedLogins ?? 0) >= MAX_FAILED_LOGINS) {
+        await this.userModel.updateOne(
+          { email },
+          {
+            $set: {
+              failedLogins: 0,
+              lockedUntil: new Date(Date.now() + LOCK_MS),
+            },
+          },
+        );
+      }
+      throw invalid();
+    }
+
+    if (user.failedLogins || user.lockedUntil) {
+      await this.userModel.updateOne(
+        { email },
+        { $set: { failedLogins: 0 }, $unset: { lockedUntil: '' } },
+      );
+    }
+    return this.issueToken(email);
+  }
+
+  private async issueToken(email: string): Promise<UserLoginResult> {
+    const result = await this.loginUser(email);
+    if (!result) throw new Error('user missing after sign-in');
+    return result;
+  }
+
+  /** Бүртгэлтэй хэрэглэгчид токен олгоно (нууц үг шалгасны дараа эсвэл dev login) */
   async loginUser(email: string): Promise<UserLoginResult | null> {
     const clean = email?.trim().toLowerCase();
     if (!clean) return null;
@@ -61,67 +164,15 @@ export class AuthService {
     return {
       token,
       expiresAt: Date.now() + TOKEN_TTL_MS,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        teamId: user.teamId,
-      },
+      user: { id: user.id, name: user.name, email: user.email },
     };
   }
 
-  /**
-   * Company Outlook sign-in: an employee already on the list is matched by email; anyone
-   * else from an allowed domain gets a new player, named as in Microsoft (they can't change it).
-   * The caller has already verified the ID token and the domain.
-   */
-  async loginMicrosoft(claims: MicrosoftClaims): Promise<UserLoginResult> {
-    const initials = claims.name
-      .split(/\s+/)
-      .map((w) => Array.from(w)[0] ?? '')
-      .join('')
-      .slice(0, 2)
-      .toUpperCase();
-    await this.userModel.updateOne(
-      { email: claims.email },
-      {
-        $setOnInsert: {
-          id: `ms-${claims.oid}`,
-          name: claims.name,
-          email: claims.email,
-          company: 'TechPack',
-          initials: initials || '?',
-          color: '#2c7682',
-          teamId: 0,
-          tentNo: 0,
-          busNo: 0,
-          tableNo: 0,
-          captain: false,
-          createdAt: new Date(),
-        },
-      },
-      { upsert: true },
-    );
-    const result = await this.loginUser(claims.email);
-    if (!result) throw new Error('player missing after upsert');
-    return result;
-  }
-
-  /** Токеныг шалгаад payload-ыг буцаана, хүчингүй бол null */
-  async verify(token: string): Promise<AdminJwtPayload | null> {
-    const payload = await this.verifyAny<AdminJwtPayload>(token);
-    return payload?.role === 'admin' ? payload : null;
-  }
-
-  /** Оролцогчийн токеныг шалгана (админы токен энд хүчингүй) */
+  /** Оролцогчийн токеныг шалгана, хүчингүй бол null */
   async verifyUser(token: string): Promise<UserJwtPayload | null> {
-    const payload = await this.verifyAny<UserJwtPayload>(token);
-    return payload?.role === 'user' ? payload : null;
-  }
-
-  private async verifyAny<T extends object>(token: string): Promise<T | null> {
     try {
-      return await this.jwtService.verifyAsync<T>(token);
+      const payload = await this.jwtService.verifyAsync<UserJwtPayload>(token);
+      return payload?.role === 'user' ? payload : null;
     } catch {
       return null;
     }

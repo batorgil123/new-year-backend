@@ -12,7 +12,6 @@ async function bootstrap() {
   // Browser-ийн Origin header нь trailing slash-гүй тул цэвэрлэж тааруулна.
   const DEFAULT_ORIGINS = [
     'http://localhost:3000',
-    'http://localhost:3001',
     'https://main.d16nqga1ydd8gv.amplifyapp.com',
     'https://main.d3my0qi7nyuou5.amplifyapp.com',
   ].join(',');

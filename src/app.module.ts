@@ -2,12 +2,12 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller';
+import { AdminModule } from './admin/admin.module';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { DecoTreeModule } from './deco-tree/deco-tree.module';
-import { EventModule } from './event/event.module';
 import { GamesModule } from './games/games.module';
-import { RankingModule } from './ranking/ranking.module';
+import { WinterModule } from './winter/winter.module';
 
 @Module({
   imports: [
@@ -16,14 +16,14 @@ import { RankingModule } from './ranking/ranking.module';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         uri: config.get<string>('MONGODB_URI'),
-        dbName: config.get<string>('MONGODB_DB') ?? 'mcsevent',
+        dbName: config.get<string>('MONGODB_DB') ?? 'new-year',
       }),
     }),
     AuthModule,
-    EventModule,
     GamesModule,
-    RankingModule,
+    WinterModule,
     DecoTreeModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [AppService],

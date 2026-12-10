@@ -10,7 +10,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { randomUUID } from 'node:crypto';
 import { Model } from 'mongoose';
 import { AdminGuard } from '../auth/admin.guard';
 import { UserGuard, type UserRequest } from '../auth/user.guard';
@@ -90,55 +89,6 @@ export class WinterController {
         teammates: teammates.map(({ name }) => name),
       }),
     };
-  }
-
-  @Get('letters')
-  @UseGuards(UserGuard)
-  async letters() {
-    return this.users.aggregate([
-      { $match: { 'winterLetters.0': { $exists: true } } },
-      { $unwind: '$winterLetters' },
-      { $sort: { 'winterLetters.createdAt': -1, 'winterLetters.id': 1 } },
-      {
-        $project: {
-          _id: 0,
-          id: '$winterLetters.id',
-          author: { $ifNull: ['$winterLetters.nickname', 'Захидал'] },
-          message: '$winterLetters.message',
-        },
-      },
-    ]);
-  }
-
-  @Post('letters')
-  @UseGuards(UserGuard)
-  async writeLetter(
-    @Req() req: UserRequest,
-    @Body() body: { message?: string; nickname?: string },
-  ) {
-    const message =
-      typeof body?.message === 'string' ? body.message.trim() : '';
-    const nickname =
-      typeof body?.nickname === 'string' ? body.nickname.trim() : '';
-    if (!nickname || Array.from(nickname).length > 7) {
-      throw new BadRequestException('Хоч 1–7 тэмдэгт байна');
-    }
-    if (!message || message.length > 500)
-      throw new BadRequestException('Захидал 1–500 тэмдэгт байна');
-    const id = randomUUID();
-    const updated = await this.users
-      .findOneAndUpdate(
-        { id: req.portalUser.sub },
-        {
-          $push: {
-            winterLetters: { id, nickname, message, createdAt: new Date() },
-          },
-        },
-        { projection: { _id: 1 } },
-      )
-      .lean();
-    if (!updated) throw new NotFoundException('Оролцогч олдсонгүй');
-    return { id, author: nickname, message };
   }
 
   @Post('profile')

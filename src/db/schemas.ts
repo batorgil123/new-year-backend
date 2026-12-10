@@ -96,24 +96,6 @@ export class UserEntity {
   @Prop() winterTeam?: string;
   @Prop() hiredOn?: string;
   @Prop({ type: [String], default: [] }) winterHighlights?: string[];
-  @Prop({
-    type: [
-      {
-        _id: false,
-        id: String,
-        nickname: String,
-        message: String,
-        createdAt: Date,
-      },
-    ],
-    default: [],
-  })
-  winterLetters?: {
-    id: string;
-    nickname?: string;
-    message: string;
-    createdAt: Date;
-  }[];
 
   // Games (GAMES_SPEC §5 profiles): `name` is the display name; players can't change it
   @Prop() department?: string;

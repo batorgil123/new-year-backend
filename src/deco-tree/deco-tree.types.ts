@@ -1,0 +1,43 @@
+// Deco My Tree API төрлүүд (frontend: src/features/deco-tree/types.ts-тэй ижил)
+
+export const ORNAMENT_KINDS = [
+  'bauble',
+  'star',
+  'bell',
+  'gift',
+  'candy',
+  'snow',
+] as const;
+export type OrnamentKind = (typeof ORNAMENT_KINDS)[number];
+
+export const MESSAGE_MAX = 300;
+
+export interface OrnamentView {
+  id: string;
+  kind: OrnamentKind;
+  /** Нэрээ нуусан бол null */
+  authorName: string | null;
+  /** Зөвхөн модны эзэнд буцаана */
+  message?: string;
+  createdAt: Date;
+}
+
+export interface TreeView {
+  owner: { id: string; name: string };
+  ornaments: OrnamentView[];
+  myOrnamentId: string | null;
+}
+
+export interface PersonView {
+  id: string;
+  name: string;
+  /** Ижил нэртэй хүмүүсийг ялгахад */
+  email: string;
+  ornamentCount: number;
+}
+
+export interface NewOrnament {
+  kind: OrnamentKind;
+  message: string;
+  anonymous: boolean;
+}

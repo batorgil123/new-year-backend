@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
+import { DecoTreeModule } from './deco-tree/deco-tree.module';
 import { EventModule } from './event/event.module';
 import { RankingModule } from './ranking/ranking.module';
 
@@ -20,6 +21,7 @@ import { RankingModule } from './ranking/ranking.module';
     AuthModule,
     EventModule,
     RankingModule,
+    DecoTreeModule,
   ],
   controllers: [AppController],
   providers: [AppService],

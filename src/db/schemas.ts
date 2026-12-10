@@ -98,8 +98,6 @@ export class UserEntity {
   @Prop({ type: [String], default: [] }) winterHighlights?: string[];
   @Prop({ type: [String], default: [] }) winterAnsweredDays?: string[];
   @Prop({ type: Map, of: Number }) winterAnswers?: Map<string, number>;
-  @Prop({ type: [{ _id: false, id: String, nickname: String, message: String, createdAt: Date }], default: [] })
-  winterLetters?: { id: string; nickname?: string; message: string; createdAt: Date }[];
 
 }
 export type UserDoc = HydratedDocument<UserEntity>;

@@ -6,6 +6,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { DecoTreeModule } from './deco-tree/deco-tree.module';
 import { EventModule } from './event/event.module';
+import { GamesModule } from './games/games.module';
 import { RankingModule } from './ranking/ranking.module';
 
 @Module({
@@ -20,6 +21,7 @@ import { RankingModule } from './ranking/ranking.module';
     }),
     AuthModule,
     EventModule,
+    GamesModule,
     RankingModule,
     DecoTreeModule,
   ],

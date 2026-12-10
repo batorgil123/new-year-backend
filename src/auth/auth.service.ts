@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { AdminEntity, UserEntity } from '../db/schemas';
+import type { MicrosoftClaims } from './microsoft';
 import { verifyPassword } from './password';
 import type {
   AdminJwtPayload,
@@ -67,6 +68,43 @@ export class AuthService {
         teamId: user.teamId,
       },
     };
+  }
+
+  /**
+   * Company Outlook sign-in: an employee already on the list is matched by email; anyone
+   * else from an allowed domain gets a new player, named as in Microsoft (they can't change it).
+   * The caller has already verified the ID token and the domain.
+   */
+  async loginMicrosoft(claims: MicrosoftClaims): Promise<UserLoginResult> {
+    const initials = claims.name
+      .split(/\s+/)
+      .map((w) => Array.from(w)[0] ?? '')
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
+    await this.userModel.updateOne(
+      { email: claims.email },
+      {
+        $setOnInsert: {
+          id: `ms-${claims.oid}`,
+          name: claims.name,
+          email: claims.email,
+          company: 'TechPack',
+          initials: initials || '?',
+          color: '#2c7682',
+          teamId: 0,
+          tentNo: 0,
+          busNo: 0,
+          tableNo: 0,
+          captain: false,
+          createdAt: new Date(),
+        },
+      },
+      { upsert: true },
+    );
+    const result = await this.loginUser(claims.email);
+    if (!result) throw new Error('player missing after upsert');
+    return result;
   }
 
   /** Токеныг шалгаад payload-ыг буцаана, хүчингүй бол null */

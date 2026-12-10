@@ -1,0 +1,71 @@
+import { PRIZE_PLACES, prizeFor } from './config/prizes';
+
+// Leaderboard ordering and prize places (GAMES_SPEC §6 ties, §9 organisers).
+// Pure so it can be unit-tested; the service feeds it from MongoDB.
+
+export type PlayerTotals = {
+  id: string;
+  name: string;
+  department: string | null;
+  isOrganizer: boolean;
+  points: number;
+  /** Sum of durationMs over finished games */
+  durationMs: number;
+  /** finishedAt of the player's last game, null if none */
+  lastFinishedAt: Date | null;
+};
+
+export type RankedPlayer = PlayerTotals & {
+  /** null for organisers: shown without a place */
+  rank: number | null;
+  prize: number | null;
+};
+
+const byName = new Intl.Collator('mn');
+
+/** More points first; then less total time; then whoever finished their last game earlier. */
+export function compareTotals(a: PlayerTotals, b: PlayerTotals): number {
+  return (
+    b.points - a.points ||
+    a.durationMs - b.durationMs ||
+    (a.lastFinishedAt?.getTime() ?? Infinity) -
+      (b.lastFinishedAt?.getTime() ?? Infinity) ||
+    byName.compare(a.name, b.name) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+export function rankPlayers(players: readonly PlayerTotals[]): RankedPlayer[] {
+  let place = 0;
+  return [...players].sort(compareTotals).map((p) => {
+    if (p.isOrganizer) return { ...p, rank: null, prize: null };
+    place += 1;
+    return { ...p, rank: place, prize: prizeFor(place) };
+  });
+}
+
+/**
+ * Where a player would stand without appearing on the board
+ * (test accounts see their own would-be place).
+ */
+export function wouldBeRank(
+  ranked: readonly RankedPlayer[],
+  me: PlayerTotals,
+): number {
+  return (
+    ranked.filter((p) => p.rank !== null && compareTotals(p, me) < 0).length + 1
+  );
+}
+
+/** Points still needed to pass the last prize place (0 when already inside). */
+export function pointsToPrize(
+  ranked: readonly RankedPlayer[],
+  myRank: number | null,
+  myPoints: number,
+): number {
+  if (myRank !== null && myRank <= PRIZE_PLACES) return 0;
+  const last = ranked.find((p) => p.rank === PRIZE_PLACES);
+  // Fewer than 50 players: any place is a prize place
+  if (!last) return 0;
+  return Math.max(0, last.points - myPoints + 1);
+}

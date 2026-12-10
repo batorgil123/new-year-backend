@@ -36,8 +36,13 @@ yarn-error.log*
 
 # Env
 .env
+!.env.example
 .env.local
 .env.*.local
+
+# Game content with answers stays out of git (players can read the repo).
+# Only the placeholder files in content/sample/ are committed.
+/content/*.json
 
 # temp directory
 .temp

@@ -96,10 +96,38 @@ export class UserEntity {
   @Prop() winterTeam?: string;
   @Prop() hiredOn?: string;
   @Prop({ type: [String], default: [] }) winterHighlights?: string[];
-  @Prop({ type: [String], default: [] }) winterAnsweredDays?: string[];
-  @Prop({ type: Map, of: Number }) winterAnswers?: Map<string, number>;
 
+  // Games (GAMES_SPEC §5 profiles): `name` is the display name; players can't change it
+  @Prop() department?: string;
+  /** Organisers are shown without rank or prize */
+  @Prop({ default: false }) isOrganizer?: boolean;
+  /** Test accounts are hidden from the public leaderboard */
+  @Prop({ default: false }) isTest?: boolean;
+  @Prop({ default: false }) disqualified?: boolean;
+  /** Who disqualified or reinstated this player, when and why (admin audit trail) */
+  @Prop({
+    type: [
+      {
+        _id: false,
+        action: String,
+        reason: String,
+        byId: String,
+        byName: String,
+        at: Date,
+      },
+    ],
+    default: [],
+  })
+  moderation?: ModerationEntry[];
+  @Prop() createdAt?: Date;
 }
+export type ModerationEntry = {
+  action: 'disqualify' | 'reinstate';
+  reason: string;
+  byId: string;
+  byName: string;
+  at: Date;
+};
 export type UserDoc = HydratedDocument<UserEntity>;
 export const UserSchema = SchemaFactory.createForClass(UserEntity);
 

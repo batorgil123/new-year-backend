@@ -5,6 +5,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { EventModule } from './event/event.module';
+import { GamesModule } from './games/games.module';
 import { RankingModule } from './ranking/ranking.module';
 
 @Module({
@@ -19,6 +20,7 @@ import { RankingModule } from './ranking/ranking.module';
     }),
     AuthModule,
     EventModule,
+    GamesModule,
     RankingModule,
   ],
   controllers: [AppController],

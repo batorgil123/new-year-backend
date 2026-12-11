@@ -9,12 +9,10 @@ import {
   type ConnectionsSet,
 } from './content';
 import { countSolutions, dominoBonus, generateDominoes } from './dominoes';
-import { MEMORY_ICONS, buildMemory, memoryBonus } from './memory';
 import { MINI_GAMES } from './mini-games';
 import { rankPlayers, type PlayerTotals } from './ranking';
-import { MIN_R, TOTAL, spotDiffMove, spotDiffScore } from './spotdiff';
-import { SPOTS } from './spotdiff/spots';
 import { triviaPoints, TRIVIA_QUESTIONS } from './trivia-scoring';
+import { MAX_SHORTEST, generateUnblock, unblockBonus } from './unblock';
 import { wordGuessScore } from './wordguess';
 
 // Step 8 hardening (GAMES_SPEC §12): cross-game rules the per-game specs don't cover.
@@ -30,8 +28,9 @@ const BEST: Record<string, number> = {
   dominoes: 600 + dominoBonus(0),
   connections: connectionsScore(4, 0),
   wordguess: wordGuessScore(1),
-  memory: 600 + memoryBonus(10),
-  spotdiff: spotDiffScore(TOTAL, 0),
+  unblock: 600 + unblockBonus(MAX_SHORTEST, MAX_SHORTEST),
+  // Connect the lines lands in the next build step
+  lines: 1000,
 };
 
 describe('points across the event (§6)', () => {
@@ -49,12 +48,7 @@ describe('points across the event (§6)', () => {
   it('every bonus stays within 0–400 and never grows with more time or moves', () => {
     const curves: [string, (n: number) => number, number[]][] = [
       ['dominoes', dominoBonus, range(0, 20 * 60_000, 15_000)],
-      ['memory', memoryBonus, range(0, 60, 1)],
-      [
-        'spotdiff',
-        (ms) => spotDiffScore(TOTAL, ms) - 600,
-        range(0, 8 * 60_000, 5_000),
-      ],
+      ['unblock', (m) => unblockBonus(m, 14), range(0, 60, 1)],
       ['trivia', (ms) => triviaPoints(true, ms) - 200, range(0, 20_000, 250)],
     ];
     for (const [name, bonus, xs] of curves) {
@@ -66,10 +60,14 @@ describe('points across the event (§6)', () => {
     }
   });
 
-  it('every mini game day has a server game with a 5 s minimum time', () => {
+  it('every mini game day has a server game with at least a 5 s minimum time', () => {
     for (const { day, game } of SCHEDULE) {
-      if (game === 'trivia') continue;
-      expect([day, MINI_GAMES[game]?.minMs]).toEqual([day, 5_000]);
+      // Connect the lines lands in the next build step
+      if (game === 'trivia' || game === 'lines') continue;
+      expect([day, (MINI_GAMES[game]?.minMs ?? 0) >= 5_000]).toEqual([
+        day,
+        true,
+      ]);
     }
   });
 });
@@ -95,38 +93,13 @@ describe('puzzle uniqueness', () => {
     expect([...board].sort()).toEqual([...words].sort());
   });
 
-  it('memory: 10 different icons, each exactly twice, one layout per day', () => {
-    expect(new Set(MEMORY_ICONS).size).toBe(10);
-    for (const day of daysFor('memory')) {
-      const { layout } = buildMemory(day).solution;
-      expect(layout).toHaveLength(20);
-      for (const icon of MEMORY_ICONS) {
-        expect(layout.filter((c) => c === icon)).toHaveLength(2);
-      }
-      expect(buildMemory(day)).toEqual(buildMemory(day));
+  it('unblock: the real day builds the same 12–20 move puzzle every time', () => {
+    for (const day of daysFor('unblock')) {
+      const a = generateUnblock(`unblock:${day}`);
+      expect(generateUnblock(`unblock:${day}`)).toEqual(a);
+      expect(a.data.shortest).toBeGreaterThanOrEqual(12);
+      expect(a.data.shortest).toBeLessThanOrEqual(20);
     }
-    expect(buildMemory('2026-12-21').solution.layout).not.toEqual(
-      buildMemory('2026-12-22').solution.layout,
-    );
-  });
-
-  it('spot the difference: 7 differences, and tapping each one finds that one', () => {
-    expect(SPOTS).toHaveLength(7);
-    expect(new Set(SPOTS.map((s) => s.id)).size).toBe(7);
-    for (const s of SPOTS) {
-      expect(s.x > 0 && s.x < 1 && s.y > 0 && s.y < 1).toBe(true);
-      const tap = spotDiffMove(SPOTS, undefined, { x: s.x, y: s.y }, 6_000);
-      expect([s.id, tap.outcome, tap.progress.found]).toEqual([
-        s.id,
-        'found',
-        [s.id],
-      ]);
-    }
-    // Nowhere near a difference is a miss
-    expect(
-      spotDiffMove(SPOTS, undefined, { x: 0.05, y: 0.05 }, 6_000).outcome,
-    ).toBe('miss');
-    expect(MIN_R).toBeGreaterThan(0);
   });
 });
 

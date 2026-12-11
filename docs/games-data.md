@@ -12,7 +12,7 @@ existing NestJS + MongoDB backend instead, so the spec maps like this:
 | `trivia_answers` | `trivia_answers` (+ `optionOrder`, the per-player shuffle) | `(attemptId, position)` |
 | `puzzles` | `puzzles` (`solution` is `select: false`) | `day` |
 
-Schemas: `src/games/game.schemas.ts`. Schedule: `src/games/config/schedule.ts`.
+Schemas: `src/games/game.schemas.ts`. Schedule: `src/games/config/schedule.ts`. Full spec: `docs/GAMES_SPEC.md`.
 
 ## Instead of Row Level Security
 

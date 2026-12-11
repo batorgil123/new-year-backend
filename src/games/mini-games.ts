@@ -10,20 +10,11 @@ import {
 import type { ConnectionsGroup } from './content';
 import { checkDominoes, dominoBonus, generateDominoes } from './dominoes';
 import {
-  buildMemory,
-  memoryMove,
-  memoryView,
-  startProgress as memoryStart,
-  type MemoryProgress,
-} from './memory';
-import {
-  buildSpotDiff,
-  spotDiffMove,
-  spotDiffView,
-  startProgress as spotDiffStart,
-  type Spot,
-  type SpotDiffProgress,
-} from './spotdiff';
+  checkUnblock,
+  generateUnblock,
+  unblockBonus,
+  type UnblockPuzzle,
+} from './unblock';
 import {
   startProgress as wordGuessStart,
   wordGuessMove,
@@ -33,7 +24,13 @@ import {
 
 export const FINISH_POINTS = 600;
 
-export type CheckResult = { ok: boolean; reason?: string; failing?: number[] };
+export type CheckResult = {
+  ok: boolean;
+  reason?: string;
+  failing?: number[];
+  /** Move-scored games: the moves the server counted */
+  moves?: number;
+};
 export type MoveResult = {
   /** invalid / repeat moves change nothing and cost nothing */
   outcome: string;
@@ -50,7 +47,7 @@ export type MiniGame = {
   build?: (day: string) => { data: object; solution: Record<string, unknown> };
   /** One-shot games: the whole solution is sent once */
   check?: (data: Data, submission: unknown) => CheckResult;
-  bonus?: (durationMs: number) => number;
+  bonus?: (durationMs: number, check: CheckResult, data: Data) => number;
   /** Move games: each move is checked here; progress lives on the attempt */
   startProgress?: () => unknown;
   move?: (
@@ -80,6 +77,18 @@ export const MINI_GAMES: Partial<Record<GameType, MiniGame>> = {
     check: (data, submission) =>
       checkDominoes(data as Parameters<typeof checkDominoes>[0], submission),
     bonus: dominoBonus,
+  },
+  unblock: {
+    // 12+ moves can't honestly be dragged in under 10 s
+    minMs: 10_000,
+    build: (day) => {
+      const { data, solution } = generateUnblock(`unblock:${day}`);
+      return { data, solution: { path: solution } };
+    },
+    check: (data, submission) =>
+      checkUnblock(data as UnblockPuzzle, submission),
+    bonus: (_ms, check, data) =>
+      unblockBonus(check.moves ?? Infinity, (data as UnblockPuzzle).shortest),
   },
   connections: {
     minMs: 5_000,
@@ -117,50 +126,6 @@ MINI_GAMES.wordguess = {
       wordOf(solution),
       progress as WordGuessProgress | undefined,
       done,
-    ),
-};
-
-// The layout never reaches the browser while playing; each flip reveals one card (§8.4)
-const layoutOf = (solution: Data) => solution.layout as string[];
-
-MINI_GAMES.memory = {
-  minMs: 5_000,
-  build: buildMemory,
-  startProgress: memoryStart,
-  move: (_data, solution, progress, card) =>
-    memoryMove(
-      layoutOf(solution),
-      progress as MemoryProgress | undefined,
-      card,
-    ),
-  view: (solution, progress, done) =>
-    memoryView(
-      layoutOf(solution),
-      progress as MemoryProgress | undefined,
-      done,
-    ),
-};
-
-// Coordinates never reach the browser while playing; each tap is checked here (§8.5)
-const spotsOf = (solution: Data) => solution.spots as Spot[];
-
-MINI_GAMES.spotdiff = {
-  minMs: 5_000,
-  build: buildSpotDiff,
-  startProgress: spotDiffStart,
-  move: (_data, solution, progress, tap, atMs) =>
-    spotDiffMove(
-      spotsOf(solution),
-      progress as SpotDiffProgress | undefined,
-      tap,
-      atMs,
-    ),
-  view: (solution, progress, done, atMs) =>
-    spotDiffView(
-      spotsOf(solution),
-      progress as SpotDiffProgress | undefined,
-      done,
-      atMs,
     ),
 };
 

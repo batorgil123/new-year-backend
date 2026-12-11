@@ -4,15 +4,15 @@
 export const GAME_TIMEZONE = 'Asia/Ulaanbaatar';
 
 export type GameType =
-  'trivia' | 'dominoes' | 'connections' | 'wordguess' | 'memory' | 'spotdiff';
+  'trivia' | 'dominoes' | 'connections' | 'wordguess' | 'unblock' | 'lines';
 
 export const GAME_TYPES: readonly GameType[] = [
   'trivia',
   'dominoes',
   'connections',
   'wordguess',
-  'memory',
-  'spotdiff',
+  'unblock',
+  'lines',
 ];
 
 /** Where a game's daily content comes from. */
@@ -21,8 +21,8 @@ export const CONTENT_SOURCE: Record<GameType, 'content' | 'generated'> = {
   connections: 'content',
   wordguess: 'content',
   dominoes: 'generated',
-  memory: 'generated',
-  spotdiff: 'generated',
+  unblock: 'generated',
+  lines: 'generated',
 };
 
 export type ScheduleDay = { day: string; game: GameType };
@@ -31,13 +31,13 @@ export const SCHEDULE: readonly ScheduleDay[] = [
   { day: '2026-12-14', game: 'trivia' },
   { day: '2026-12-15', game: 'dominoes' },
   { day: '2026-12-16', game: 'trivia' },
-  { day: '2026-12-17', game: 'connections' },
+  { day: '2026-12-17', game: 'unblock' },
   { day: '2026-12-18', game: 'trivia' },
   { day: '2026-12-19', game: 'wordguess' },
   { day: '2026-12-20', game: 'trivia' },
-  { day: '2026-12-21', game: 'memory' },
+  { day: '2026-12-21', game: 'lines' },
   { day: '2026-12-22', game: 'trivia' },
-  { day: '2026-12-23', game: 'spotdiff' },
+  { day: '2026-12-23', game: 'connections' },
   { day: '2026-12-24', game: 'trivia' },
 ];
 

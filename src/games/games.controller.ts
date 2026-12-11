@@ -138,6 +138,27 @@ export class GamesController {
     return { day, reset: !!attempt };
   }
 
+  /**
+   * Delete every test account's attempts for days after today (the DEV clock's today
+   * when one is set): left over from testing a later DEV date.
+   */
+  @Post('dev/clean-future')
+  async devCleanFuture(@Req() req: UserRequest) {
+    this.requireDev();
+    const today = getGameDay(requestNow(req)).day;
+    const testIds = (
+      await this.users.find({ isTest: true }, { id: 1, _id: 0 }).lean()
+    ).map((u) => u.id);
+    const future = { userId: { $in: testIds }, day: { $gt: today } };
+    const gone = await this.attempts.find(future, { _id: 1 }).lean();
+    await this.triviaAnswers.deleteMany({
+      attemptId: { $in: gone.map((a) => a._id) },
+    });
+    const { deletedCount } = await this.attempts.deleteMany(future);
+    await this.leaderboard.bump();
+    return { after: today, removed: deletedCount };
+  }
+
   /** Replace the fake players: 170 with scores for every game day up to "now". */
   @Post('dev/fill')
   async devFill(@Req() req: UserRequest) {

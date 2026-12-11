@@ -10,7 +10,7 @@ for local testing; it never overwrites a day that has real content.
 | `wordguess.json` | `{ day, word (5 Mongolian Cyrillic letters), hint }` |
 
 Days must match `src/games/config/schedule.ts` (Connections: `2026-12-23`). Snow Dominoes,
-Unblock the car and Connect the lines need no file: the server generates them from the day's seed.
+Unblock the car and the boat race need no file: the server generates them from the day's seed.
 
 ```
 npm run seed:content -- --check    # validate only, writes nothing

@@ -217,7 +217,8 @@ export class MiniGameService {
       now.getTime() - attempt.startedAt.getTime(),
     );
     if (result.finished) {
-      const durationMs = this.elapsed(attempt, now, rules.minMs);
+      const wallMs = this.elapsed(attempt, now, rules.minMs);
+      const durationMs = result.finished.activeMs ?? wallMs;
       await this.finish(
         attempt,
         now,
@@ -244,7 +245,10 @@ export class MiniGameService {
     }
     return {
       ...(await this.state(userId, now, showAnswer)),
-      move: { outcome: result.outcome },
+      move: {
+        outcome: result.outcome,
+        ...(result.waitMs !== undefined && { waitMs: result.waitMs }),
+      },
     };
   }
 

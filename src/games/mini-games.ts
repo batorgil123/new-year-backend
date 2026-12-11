@@ -1,5 +1,13 @@
 // Mini games (GAMES_SPEC §8). Each game is a pure module; MiniGameService runs the
 // shared flow: how-to-play → start (server timer) → moves or one submit → points.
+import {
+  boatMove,
+  boatView,
+  generateBoat,
+  startProgress as boatStart,
+  type BoatProgress,
+  type BoatSolution,
+} from './boat';
 import type { GameType } from './config/schedule';
 import {
   connectionsMove,
@@ -35,7 +43,13 @@ export type MoveResult = {
   /** invalid / repeat moves change nothing and cost nothing */
   outcome: string;
   progress: unknown;
-  finished?: { score: number; solved: boolean };
+  /** Boat race: a gate reached sooner than the boat can row; try again after this */
+  waitMs?: number;
+  /**
+   * activeMs: the time that counts as the run's time (boat race: rowing only, not
+   * paused or in the background); otherwise the time since the start
+   */
+  finished?: { score: number; solved: boolean; activeMs?: number };
 };
 
 type Data = Record<string, unknown>;
@@ -125,6 +139,27 @@ MINI_GAMES.wordguess = {
     wordGuessView(
       wordOf(solution),
       progress as WordGuessProgress | undefined,
+      done,
+    ),
+};
+
+// Завиар уралдаан (§8.4): one move per gate; the server times every gate
+MINI_GAMES.boat = {
+  // The first question gate can't be reached before ~6.4 s (3 s countdown + rowing)
+  minMs: 6_000,
+  build: (day) => generateBoat(`boat:${day}`),
+  startProgress: boatStart,
+  move: (_data, solution, progress, move, atMs) =>
+    boatMove(
+      solution as BoatSolution,
+      progress as BoatProgress | undefined,
+      move,
+      atMs,
+    ),
+  view: (solution, progress, done) =>
+    boatView(
+      solution as BoatSolution,
+      progress as BoatProgress | undefined,
       done,
     ),
 };

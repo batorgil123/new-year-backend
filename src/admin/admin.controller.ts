@@ -15,7 +15,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { AdminGuard } from '../auth/admin.guard';
-import { passwordProblem } from '../auth/email';
+import { initialsOf, passwordProblem } from '../auth/email';
 import { hashPassword } from '../auth/password';
 import type { UserRequest } from '../auth/user.guard';
 import { UserEntity } from '../db/schemas';
@@ -23,10 +23,13 @@ import { UserEntity } from '../db/schemas';
 /** Хайлтын үр дүнгийн дээд тоо */
 const SEARCH_LIMIT = 20;
 
+/** Нэрийн дээд урт */
+const NAME_MAX = 60;
+
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * Админы ганц ажил: хэрэглэгчийг имэйлээр хайж олоод нууц үгийг нь тохируулж өгнө.
+ * Админы ажил: хэрэглэгчийг имэйлээр хайж олоод нууц үг, нэрийг нь тохируулж өгнө.
  * Бүх endpoint зөвхөн админд (users.isAdmin). Имэйл агуулдаг тул кэшлэхгүй.
  */
 @Controller('admin')
@@ -99,5 +102,23 @@ export class AdminController {
       },
     );
     return { ok: true, email: target.email };
+  }
+
+  /** POST /admin/users/:id/name { name } — имэйлээс гаргасан түр нэрийг жинхэнэ нэрээр солино */
+  @Post('users/:id/name')
+  @Header('Cache-Control', 'no-store')
+  async setName(@Param('id') id: string, @Body() body: { name?: unknown }) {
+    const name =
+      typeof body?.name === 'string'
+        ? body.name.trim().replace(/\s+/g, ' ')
+        : '';
+    if (!name || name.length > NAME_MAX)
+      throw new BadRequestException(`Нэр 1–${NAME_MAX} тэмдэгт байна`);
+    const res = await this.users.updateOne(
+      { id },
+      { $set: { name, initials: initialsOf(name) } },
+    );
+    if (!res.matchedCount) throw new NotFoundException('Хэрэглэгч олдсонгүй');
+    return { ok: true, name };
   }
 }

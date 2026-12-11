@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   NotFoundException,
   Param,
   Post,
@@ -12,6 +13,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { UserGuard, type UserRequest } from '../auth/user.guard';
+import { mcstEmployees } from '../db/mcst';
 import { UserEntity } from '../db/schemas';
 import { REVEALS, isRevealId } from '../config/reveals';
 import { previewReveal, requestNow } from '../games/dev-mode';
@@ -39,17 +41,60 @@ export class WinterController {
 
   /** Profile without the table: that only comes from /winter/reveal/table after its date. */
   @Get('me')
+  @Header('Cache-Control', 'no-store')
   @UseGuards(UserGuard)
   async profile(@Req() req: UserRequest) {
     const user = await this.users
       .findOne({ id: req.portalUser.sub })
-      .select('name company hiredOn winterHighlights isAdmin')
+      .select('email name company hiredOn winterHighlights isAdmin isTest')
       .lean();
     if (!user) throw new NotFoundException('Оролцогч олдсонгүй');
+    const roster = mcstEmployees(this.users.db);
+    const employee = user.isTest
+      ? null
+      : await roster.findOne({ email: user.email });
+    const groups = employee && [
+      {
+        title: 'Ижил орд',
+        value: employee.zodiac,
+        filter: { zodiac: employee.zodiac },
+      },
+      {
+        title: 'Ижил төрсөн өдөр',
+        value: employee.birthDay,
+        filter: { birthDay: employee.birthDay },
+      },
+      {
+        title: 'Ижил өдөр ажилд орсон',
+        value: employee.hiredOn.slice(5),
+        filter: { hiredOn: { $regex: `-${employee.hiredOn.slice(5)}$` } },
+      },
+    ];
+    const wrapUps =
+      employee && groups
+        ? await Promise.all(
+            groups.map(async ({ title, value, filter }) => ({
+              title,
+              value,
+              people: (
+                await roster
+                  .find({ ...filter, employeeNo: { $ne: employee.employeeNo } })
+                  .project<{ name: string }>({ name: 1, _id: 0 })
+                  .sort({ name: 1, employeeNo: 1 })
+                  .toArray()
+              ).map(({ name }) => name),
+            })),
+          )
+        : undefined;
     return {
-      name: user.name,
-      company: user.company,
-      hiredOn: user.hiredOn ?? null,
+      name: employee?.name ?? user.name,
+      company: employee ? 'MCST' : user.company,
+      hiredOn: employee?.hiredOn ?? user.hiredOn ?? null,
+      ...(employee && {
+        department: employee.department,
+        position: employee.position,
+        wrapUps,
+      }),
       highlights: user.winterHighlights ?? [],
       // Админд зөвхөн нууц үг тохируулах дэлгэц харагдана
       admin: !!user.isAdmin,

@@ -102,6 +102,13 @@ export class GamesController {
       .lean();
   }
 
+  /** The DEV day picker labels each date with that day's game. */
+  @Get('dev/schedule')
+  devSchedule() {
+    this.requireDev();
+    return SCHEDULE;
+  }
+
   /** Sign in as a seeded test account without a real login. */
   @Post('dev/login')
   async devLogin(@Body() body: { email?: string }) {

@@ -23,8 +23,9 @@ describe('getGameDay', () => {
 
   it('runs the schedule from 14 to 24 Dec', () => {
     expect(at('2026-12-14T00:00:00+08:00').game).toBe('trivia');
-    expect(at('2026-12-17T12:00:00+08:00').game).toBe('connections');
-    expect(at('2026-12-23T23:59:00+08:00').game).toBe('spotdiff');
+    expect(at('2026-12-17T12:00:00+08:00').game).toBe('unblock');
+    expect(at('2026-12-21T12:00:00+08:00').game).toBe('lines');
+    expect(at('2026-12-23T23:59:00+08:00').game).toBe('connections');
     expect(at('2026-12-24T14:59:00+08:00')).toMatchObject({
       state: 'active',
       game: 'trivia',

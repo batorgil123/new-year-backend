@@ -1,9 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -12,7 +10,6 @@ import { getGameDay } from './day-engine';
 import { AttemptEntity, PuzzleEntity, type AttemptDoc } from './game.schemas';
 import { LeaderboardService } from './leaderboard.service';
 import { FINISH_POINTS, MINI_GAMES, isMiniGame } from './mini-games';
-import { spotDiffImage } from './spotdiff';
 
 // Shared mini-game flow (GAMES_SPEC §8). The browser gets the puzzle but never the
 // solution (except the DEV "show answer" toggle); the server checks and times.
@@ -35,10 +32,15 @@ export class MiniGameService {
    * anyone asks; content games return null until seed:content has loaded it.
    */
   private async puzzle(day: string, game: GameType) {
-    const found = await this.puzzles
-      .findOne({ day })
-      .select('+solution')
-      .lean();
+    let found = await this.puzzles.findOne({ day }).select('+solution').lean();
+    if (found && found.gameType !== game) {
+      // The schedule moved another game off this day: its puzzle no longer belongs here
+      await this.puzzles.deleteOne({
+        _id: found._id,
+        gameType: found.gameType,
+      });
+      found = null;
+    }
     const build = MINI_GAMES[game]?.build;
     if (found || !build) return found;
     const { data, solution } = build(day);
@@ -187,7 +189,8 @@ export class MiniGameService {
     const durationMs = this.elapsed(attempt, now, rules.minMs);
     await this.finish(attempt, now, {
       durationMs,
-      score: FINISH_POINTS + rules.bonus(durationMs),
+      score: FINISH_POINTS + rules.bonus(durationMs, check, puzzle.data),
+      ...(check.moves !== undefined && { 'details.moves': check.moves }),
       'details.submission': submission,
       'details.solved': true,
     });
@@ -243,25 +246,6 @@ export class MiniGameService {
       ...(await this.state(userId, now, showAnswer)),
       move: { outcome: result.outcome },
     };
-  }
-
-  /**
-   * Spot the difference pictures: only after "Ойлголоо, эхлэх", so nobody studies them
-   * before their timer starts.
-   */
-  async image(userId: string, now: Date, which: string) {
-    const today = getGameDay(now);
-    if (
-      today.state !== 'active' ||
-      today.game !== 'spotdiff' ||
-      (which !== 'a' && which !== 'b')
-    ) {
-      throw new NotFoundException();
-    }
-    if (!(await this.attempts.exists({ userId, day: today.day }))) {
-      throw new ForbiddenException('Эхлээд «Ойлголоо, эхлэх» дарна уу');
-    }
-    return spotDiffImage(which);
   }
 
   private elapsed(attempt: AttemptDoc, now: Date, minMs: number) {

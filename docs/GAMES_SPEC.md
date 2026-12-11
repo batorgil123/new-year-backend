@@ -1,0 +1,285 @@
+# MCSTechNight Show · Season 5: Games feature spec
+
+Build this feature **step by step** (section 12). Finish, test and show each step before starting the next. Use the `new-year-city-app` skill for all visual work: games must match the MCSTechNight Show look (midnight blue, walnut wood, lit-sign headings, curtain transitions).
+
+If anything in this spec conflicts with the existing code, or a decision is unclear, ask before guessing.
+
+---
+
+## 1. Overview
+
+- Runs **14–24 December 2026** for about **170 employees**.
+- Each day has one game:
+  - **Even days** (14, 16, 18, 20, 22, 24): trivia about the company.
+  - **Odd days** (15, 17, 19, 21, 23): a mini game.
+- Players earn points from **daily login** and from **that day's game**.
+- One **public leaderboard**, always visible, updated live.
+- **50 cash prizes** (1,000,000₮ total). 4 organisers are excluded from prizes.
+- Timezone everywhere: **Asia/Ulaanbaatar (UTC+8)**. A "day" is 00:00–23:59 Ulaanbaatar time.
+- **Final close: 24 December 2026, 15:00.** After that, no more points. The leaderboard shows "Эцсийн дүн" (final results). The party starts 17:00.
+
+### Schedule
+
+| Date | Weekday | Game | Content source |
+|---|---|---|---|
+| 12-14 | Mon | Trivia | content/trivia.json |
+| 12-15 | Tue | Цасан домино (Snow Dominoes) | generated |
+| 12-16 | Wed | Trivia | content/trivia.json |
+| 12-17 | Thu | Машиныг гарга (Unblock the car) | generated |
+| 12-18 | Fri | Trivia | content/trivia.json |
+| 12-19 | Sat | Үг таах (Word guess) | content/wordguess.json |
+| 12-20 | Sun | Trivia | content/trivia.json |
+| 12-21 | Mon | Шугам холбо (Connect the lines) | generated |
+| 12-22 | Tue | Trivia | content/trivia.json |
+| 12-23 | Wed | Холбоос (Connections) | content/connections.json |
+| 12-24 | Thu | Trivia finale (closes 15:00) | content/trivia.json |
+
+Keep the schedule in one config file (`config/schedule.ts`; in this repo `new-year-backend/src/games/config/schedule.ts`) so mini games can be swapped between days after testing.
+
+> Schedule change (Dec 2026): Memory match and Spot the difference were removed and replaced by Unblock the car (12-17) and Connect the lines (12-21). Connections moved to 12-23. This table overrides all earlier dates.
+
+---
+
+## 2. Language
+
+- **All player-facing text is in Mongolian (Cyrillic)**: UI, buttons, rules, results, errors, leaderboard.
+- Keep every UI string in one file (`locales/mn.ts`). No hard-coded strings in components.
+- Every mini game has a **Mongolian how-to-play screen** before it starts (section 8), with a short animated example where useful.
+- Code, comments and database names stay in English.
+- Numbers: `1,000,000₮` format, points as `1,240 оноо`.
+
+---
+
+## 3. Tech and backend
+
+The app currently has no backend. Add **Supabase** (Postgres + Auth + Realtime). Assume Next.js App Router (the app runs on localhost:3000). If the project is not Next.js, tell me and adapt.
+
+- All game logic that decides points runs **on the server** (Next.js route handlers or server actions) using the Supabase service-role key, which must **never** reach the browser.
+- The browser uses the anon key only for login, reading the leaderboard and Realtime.
+- Environment variables in `.env.local` (never committed): Supabase URL, anon key, service-role key, Microsoft tenant ID, DEV_MODE.
+
+---
+
+## 4. Login: company Outlook (Microsoft Entra ID)
+
+- Use Supabase Auth's **Azure (Microsoft) provider**, restricted to **our company tenant** (single-tenant URL), so only company Outlook accounts can sign in.
+- On the server, also check the email domain against an allowed list (env `ALLOWED_EMAIL_DOMAINS`).
+- On first login, create a `profiles` row from the Microsoft name and email. Players can't change their name (prevents impersonation on the leaderboard).
+- Write `docs/entra-setup.md`: step-by-step instructions (in English) for our IT admin to register the app in Microsoft Entra (redirect URI, client ID, secret, tenant ID).
+- Login screen in the show style: curtain, lit title "MCSTechNight Show · Season 5", button "Outlook-оор нэвтрэх".
+
+---
+
+## 5. Data model
+
+```
+profiles        id (auth uid), email, display_name, department (nullable),
+                is_organizer bool default false, is_test bool default false,
+                disqualified bool default false, created_at
+daily_logins    user_id, day (date), points (10), created_at
+                UNIQUE (user_id, day)
+attempts        id, user_id, day, game_type, status (started|finished|expired),
+                started_at, finished_at, score, duration_ms, details jsonb
+                UNIQUE (user_id, day)   -- one attempt per day, enforced by DB
+trivia_questions id, day, position (1–3), question, options jsonb (4), answer_index
+trivia_answers  attempt_id, position, chosen_index, correct bool,
+                shown_at, answered_at, points
+puzzles         day, game_type, seed, data jsonb, solution jsonb  -- server only
+```
+
+- Row Level Security on every table. Players can read only their own rows. `trivia_questions` and `puzzles` are **never** readable from the browser.
+- Leaderboard comes from a database view or RPC that returns only display_name, department, points, rank and prize. Never return emails.
+- Seed script `scripts/seed-content.ts` loads `content/*.json` into the database. Running it again updates the content without duplicates.
+
+---
+
+## 6. Points
+
+Every game day is worth up to **1,000 points**, so trivia days and mini-game days count equally.
+
+| Source | Points |
+|---|---|
+| Daily login (first visit each day, until 24th 15:00) | 10 per day, max 110 |
+| Trivia, per question (3 questions) | 200 if correct + up to 133 speed bonus (a perfect day = 999) |
+| Mini game | 600 for finishing + up to 400 bonus (rules per game) |
+
+- **Trivia speed bonus:** `133 × (seconds left ÷ 20)`, rounded. A wrong or timed-out answer gets 0. With only 3 questions, many players will tie on correct answers, so the speed bonus and the time tie-break matter more.
+- **Ties:** lower total `duration_ms` across all finished games ranks higher. If still tied, the earlier `finished_at` of the last game ranks higher.
+- Points and time are **calculated only on the server**, from server timestamps.
+
+---
+
+## 7. Trivia
+
+- **3 questions per trivia day**, 4 options each, **20 seconds** per question.
+- Flow:
+  1. "Тоглож эхлэх" creates the attempt.
+  2. The server sends **one question at a time**, without the answer.
+  3. The player answers, or time runs out.
+  4. The server checks the answer and returns whether it was correct and the right answer.
+  5. Next question.
+- Leaving or refreshing doesn't reset anything. The current question's timer keeps running on the server; an unanswered question counts as timed out. The player can resume from the next question.
+- Results screen: correct count (x/3), points, rank change, applause banner "Гайхалтай!" for 3/3 correct.
+- Segment title: "Өнөөдрийн асуулт" (Tonight's Question).
+- Content file format (`content/trivia.json`):
+
+```json
+[
+  {
+    "day": "2026-12-14",
+    "position": 1,
+    "question": "Манай компани хэдэн онд байгуулагдсан бэ?",
+    "options": ["2019", "2020", "2021", "2022"],
+    "answer_index": 2
+  }
+]
+```
+
+- Shuffle the option order per player on the server, still checking against the correct option.
+
+---
+
+## 8. Mini games
+
+Every mini game needs:
+- A Mongolian how-to-play screen ("Хэрхэн тоглох вэ?") with 3–4 short rules and a visual example.
+- A "Ойлголоо, эхлэх" button. The timer starts on the server only when this is pressed.
+- The same puzzle for everyone that day, built from that day's seed.
+- A client that sends the player's moves or final solution. The **server verifies** that it's valid and measures the time.
+- A server-side minimum plausible time (e.g. under 5 seconds = rejected) to block scripted submissions.
+- Touch-friendly controls (44px+ targets) that work one-handed on a phone.
+
+### 8.1 Цасан домино (Snow Dominoes), Dec 15
+- An original domino placement logic puzzle on a small grid. Inspired by the genre, not a copy of any existing game's name or art.
+- Place the given dominoes onto the grid so every coloured region's rule is met (sum equals N, all equal, all different, greater than or less than N).
+- One unique solution per puzzle; the generator must check this.
+- Difficulty: medium, solvable in 3–8 minutes.
+- Bonus: full 400 if solved under 2 minutes, falling linearly to 0 at 15 minutes. Unlimited moves; there's no failing, only time.
+- Mongolian rules example: "Доминог хүснэгтэд байрлуул. Өнгөт хэсэг бүрийн нөхцөл биелэх ёстой."
+
+### 8.2 Машиныг гарга (Unblock the car), Dec 17
+- 6×6 parking grid with an exit on the right side of row 3.
+- Cars (2 long) and buses (3 long) slide only along their direction: horizontal ones left/right, vertical ones up/down. Drag to slide.
+- Goal: slide the red car out through the exit. The red car is ours; every vehicle is drawn in our top-down voxel style (midnight-blue asphalt, walnut frame, gold-glow exit).
+- A move is one vehicle sliding any distance in one direction. Consecutive slides of the same vehicle count as one move.
+- On screen: a move counter with the shortest move count ("Хамгийн цөөн: N"), a timer, and a "Дахин эхлэх" (restart) button that resets the board and the counter but not the timer.
+- The generator builds the day's puzzle from the seed with a known shortest solution of 12–20 moves (breadth-first search over every reachable board). The server stores the shortest length (sent to the browser) and one shortest path (never sent, except the DEV "show answer" toggle).
+- The browser sends the moves once the red car is out; the server replays every move (direction, bounds, no driving through vehicles), checks the red car is out and counts the moves.
+- Minimum plausible time: 10 seconds.
+- Score: 600 for solving + bonus 400 if moves ≤ shortest, falling linearly to 0 at shortest × 3 moves. Time only breaks ties.
+- Mongolian rules: "Машинуудыг зөвхөн чиглэлийн дагуу гулсуулна. Улаан машиныг гарц руу гарга."
+
+### 8.3 Үг таах (Word guess), Dec 19
+- Guess a **5-letter Mongolian word** in 6 tries. Letter colours: correct place / in the word / not in the word.
+- An on-screen Mongolian Cyrillic keyboard that includes **Ө** and **Ү**.
+- Any 5 Cyrillic letters are accepted as a guess (no dictionary needed).
+- Score if solved: 600 + bonus by guesses used (1→400, 2→350, 3→280, 4→200, 5→120, 6→50). Not solved: 0.
+- Content file `content/wordguess.json`: `{ "day": "2026-12-19", "word": "....." , "hint": "..." }`. The word never reaches the browser; the server returns colours only.
+
+### 8.4 Шугам холбо (Connect the lines), Dec 21
+- 8×8 grid with 7–8 pairs of same-coloured dots.
+- Drag from a dot to draw a path through neighbouring cells (no diagonals) to its matching dot. Paths can't cross. Drawing over a path cuts it.
+- Goal: connect every pair AND fill every cell.
+- Exactly one solution; the generator checks this with a solver.
+- On screen: a fill percentage and a timer; a soft glow when a pair connects.
+- Colours easy to tell apart, including for colour-blind players: a small symbol inside each dot.
+- The browser sends one path per colour; the server checks endpoints, steps, overlaps and that every cell is filled.
+- Minimum plausible time: 15 seconds.
+- Score: 600 for solving + bonus 400 if solved under 2 minutes, falling linearly to 0 at 12 minutes.
+- Mongolian rules: "Ижил өнгийн цэгүүдийг шугамаар холбо. Шугамууд огтлолцохгүй, бүх нүдийг дүүргэ."
+
+### 8.5 Холбоос (Connections), Dec 23
+- 16 company-related words. Find 4 hidden groups of 4.
+- Up to 4 mistakes. The 4th mistake ends the game: 600 × (groups found ÷ 4), no bonus.
+- If solved: 600 + 100 per unused mistake (max 400).
+- Content file `content/connections.json`:
+
+```json
+{
+  "day": "2026-12-23",
+  "groups": [
+    { "title": "Манай хэлтсүүд", "words": ["...", "...", "...", "..."], "level": 1 }
+  ]
+}
+```
+
+---
+
+## 9. Leaderboard ("Онооны самбар")
+
+- Always visible to everyone, updated live with Supabase Realtime.
+- Columns in Mongolian: **Байр, Нэр, Оноо, Шагнал**.
+- The top 50 prize places are highlighted, with the prize amount per row:
+
+| Байр | Ялагч | Нэг хүний шагнал |
+|---|---|---|
+| 1 | 1 | 100,000₮ |
+| 2 | 1 | 90,000₮ |
+| 3 | 1 | 70,000₮ |
+| 4–5 | 2 | 45,000₮ |
+| 6–10 | 5 | 30,000₮ |
+| 11–20 | 10 | 20,000₮ |
+| 21–50 | 30 | 10,000₮ |
+| **Нийт** | **50** | **1,000,000₮** |
+
+- Put prize amounts in `config/prizes.ts`, not inside components.
+- Gold, silver and bronze styling for ranks 1–3, a lit-sign frame for the top 3 and a clear line after rank 50 ("Шагналын шугам").
+- The player's own row is always pinned at the bottom, showing their rank, points and points needed to reach rank 50.
+- **Organisers** (`is_organizer = true`, 4 people): shown on the leaderboard with a "Зохион байгуулагч" badge, with **no rank number and no prize**. They're skipped when counting prize ranks, so the 50 prizes always go to 50 non-organisers.
+- `is_test` and `disqualified` users are hidden from the public leaderboard.
+- After 24 Dec 15:00: the title changes to "Эцсийн дүн" and the board freezes.
+
+---
+
+## 10. Time and day engine
+
+- One server function `getGameDay()` returns the current Ulaanbaatar date and state:
+  - before 14 Dec: "Удахгүй" countdown
+  - 14–24 Dec: active day
+  - 24 Dec 15:00 and after: closed
+- The browser never decides the day; it asks the server.
+- Home screen shows today's game card, a 11-day calendar strip (played, missed, today, locked) and the player's points.
+
+---
+
+## 11. Developer mode (local testing)
+
+Enabled only when `DEV_MODE=true` **and** the app is not running in production. It must be impossible to enable in production.
+
+- A floating "DEV" panel with:
+  - a **day picker** (13–25 Dec plus a time field) that overrides `getGameDay()` for the current session, to test every day, the 15:00 close and "before start"
+  - **switch test user**: 5 seeded test accounts, so you can play without Microsoft login locally
+  - **reset my attempt** for the selected day
+  - **fill leaderboard**: 170 fake players with realistic Mongolian names and scores, to test ranks, ties and organiser badges
+  - **show answer** toggle for trivia and puzzles, to check content quickly
+- `npm run seed:dev` seeds test users and sample content: 3 sample Mongolian trivia questions per trivia day, a sample Connections set and a sample word.
+
+---
+
+## 12. Build order (one step at a time)
+
+1. **Supabase setup:** schema, RLS, seed script, `.env.local.example`, `docs/entra-setup.md`.
+2. **Microsoft login:** profiles, domain check, login screen.
+3. **Day engine + developer mode:** day picker, test users.
+4. **Daily login points + leaderboard:** realtime, prize table, organiser badges, pinned own row, final freeze.
+5. **Trivia:** full server flow, results screen.
+6. **Mini games**, one per step, each with its Mongolian how-to-play screen: 6a Snow Dominoes · 6b Unblock the car · 6c Word guess · 6d Connect the lines · 6e Connections.
+7. **Admin page** (organisers only): see all players and attempts, disqualify a player, export winners to CSV (rank, name, email, prize).
+8. **Hardening:**
+   - unit tests for scoring, tie-breaks, prize ranks with organisers skipped, and puzzle uniqueness
+   - Playwright tests that play every day in developer mode
+   - a 170-player load test of the leaderboard
+   - a check that no answers or solutions appear in browser network responses before they're answered
+
+After each step: screenshot the new screens at 390×844, check the console, run the tests, and list what changed.
+
+---
+
+## 13. Content the organisers will provide
+
+- `content/trivia.json`: 18 questions (6 days × 3), in Mongolian
+- `content/connections.json`: 4 groups × 4 words
+- `content/wordguess.json`: one 5-letter Mongolian word + hint
+- The organisers' 4 email addresses (to set `is_organizer`)
+
+Until these exist, use the sample content from `seed:dev`, and label it clearly in the UI as sample content in developer mode.

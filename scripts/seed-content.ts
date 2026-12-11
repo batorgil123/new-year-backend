@@ -14,6 +14,7 @@ import {
   type AnyBulkWriteOperation,
 } from 'mongoose';
 import { UserSchema } from '../src/db/schemas';
+import { SCHEDULE } from '../src/games/config/schedule';
 import {
   checkConnections,
   checkOrganizers,
@@ -119,6 +120,13 @@ async function main() {
     console.log(
       `trivia_questions: ${r.upsertedCount + r.insertedCount} added, ${r.modifiedCount} updated`,
     );
+  }
+
+  // A game moved to another day leaves its old puzzle behind: drop it
+  for (const { day, game } of SCHEDULE) {
+    const r = await Puzzle.deleteMany({ day, gameType: { $ne: game } });
+    if (r.deletedCount)
+      console.log(`puzzles ${day}: removed a puzzle for another game`);
   }
 
   const puzzles = [

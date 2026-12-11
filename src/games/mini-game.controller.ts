@@ -1,14 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Header,
-  Param,
-  Post,
-  Req,
-  StreamableFile,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { UserGuard, type UserRequest } from '../auth/user.guard';
 import { isDevMode, requestNow } from './dev-mode';
 import { MiniGameService } from './mini-game.service';
@@ -48,17 +38,6 @@ export class MiniGameController {
       body?.move,
       showAnswer(req),
     );
-  }
-
-  @Get('image/:which')
-  @Header('Cache-Control', 'private, max-age=86400')
-  async image(@Req() req: UserRequest, @Param('which') which: string) {
-    const image = await this.mini.image(
-      req.portalUser.sub,
-      requestNow(req),
-      which,
-    );
-    return new StreamableFile(image, { type: 'image/webp' });
   }
 
   @Post('submit')

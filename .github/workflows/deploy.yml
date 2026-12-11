@@ -1,0 +1,53 @@
+# main руу push хийгдэх бүрт backend-ийг Lightsail instance руу deploy хийнэ.
+# Шаардлагатай repo secrets:
+#   DEPLOY_HOST     — серверийн IP (жишээ: 18.143.12.201)
+#   DEPLOY_SSH_KEY  — зөвхөн deploy-д зориулсан SSH private key
+# Сервер дээр ~/app дотор docker-compose.yml, Caddyfile, backend.env, .env байх ёстой.
+
+name: Deploy backend
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # GitHub дээрээс гараар "Run workflow" дарж redeploy хийх боломж
+
+# Хоёр deploy зэрэг явбал нэг нь нөгөөгөө дарж бичихээс сэргийлнэ
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HEALTH_URL: https://18-143-12-201.sslip.io/api/health
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t new-year-backend:latest .
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Upload image and restart
+        run: |
+          SSH="ssh -i ~/.ssh/deploy_key ubuntu@${{ secrets.DEPLOY_HOST }}"
+          # Буцаах (rollback) боломжтой байлгахын тулд одоогийн image-ийг хадгална
+          $SSH 'docker tag new-year-backend:latest new-year-backend:previous 2>/dev/null || true'
+          docker save new-year-backend:latest | gzip | $SSH 'gunzip | docker load'
+          $SSH 'cd ~/app && docker compose up -d && docker image prune -f'
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS "$HEALTH_URL"; then echo; echo "Deploy OK"; exit 0; fi
+            sleep 5
+          done
+          echo "Health check failed"
+          exit 1

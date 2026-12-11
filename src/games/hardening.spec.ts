@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { BOAT_QUESTIONS, FINISH_BONUS, GATE_POINTS, aimBonus } from './boat';
 import { DAILY_LOGIN_POINTS, PRIZE_PLACES } from './config/prizes';
 import { SCHEDULE, daysFor } from './config/schedule';
 import { connectionsScore } from './connections';
@@ -29,8 +30,7 @@ const BEST: Record<string, number> = {
   connections: connectionsScore(4, 0),
   wordguess: wordGuessScore(1),
   unblock: 600 + unblockBonus(MAX_SHORTEST, MAX_SHORTEST),
-  // Connect the lines lands in the next build step
-  lines: 1000,
+  boat: BOAT_QUESTIONS * (GATE_POINTS + aimBonus(0)) + FINISH_BONUS,
 };
 
 describe('points across the event (§6)', () => {
@@ -62,8 +62,7 @@ describe('points across the event (§6)', () => {
 
   it('every mini game day has a server game with at least a 5 s minimum time', () => {
     for (const { day, game } of SCHEDULE) {
-      // Connect the lines lands in the next build step
-      if (game === 'trivia' || game === 'lines') continue;
+      if (game === 'trivia') continue;
       expect([day, (MINI_GAMES[game]?.minMs ?? 0) >= 5_000]).toEqual([
         day,
         true,

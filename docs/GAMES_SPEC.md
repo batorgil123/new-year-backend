@@ -29,14 +29,14 @@ If anything in this spec conflicts with the existing code, or a decision is uncl
 | 12-18 | Fri | Trivia | content/trivia.json |
 | 12-19 | Sat | Үг таах (Word guess) | content/wordguess.json |
 | 12-20 | Sun | Trivia | content/trivia.json |
-| 12-21 | Mon | Шугам холбо (Connect the lines) | generated |
+| 12-21 | Mon | Завиар уралдаан (Boat race) | generated |
 | 12-22 | Tue | Trivia | content/trivia.json |
 | 12-23 | Wed | Холбоос (Connections) | content/connections.json |
 | 12-24 | Thu | Trivia finale (closes 15:00) | content/trivia.json |
 
 Keep the schedule in one config file (`config/schedule.ts`; in this repo `new-year-backend/src/games/config/schedule.ts`) so mini games can be swapped between days after testing.
 
-> Schedule change (Dec 2026): Memory match and Spot the difference were removed and replaced by Unblock the car (12-17) and Connect the lines (12-21). Connections moved to 12-23. This table overrides all earlier dates.
+> Schedule change (Dec 2026): Memory match and Spot the difference were removed and replaced by Unblock the car (12-17) and Connect the lines (12-21). Connections moved to 12-23. Later, Connect the lines was replaced by Завиар уралдаан (Boat race) on 12-21. This table overrides all earlier dates.
 
 ---
 
@@ -161,10 +161,10 @@ Every mini game needs:
 - 6×6 parking grid with an exit on the right side of row 3.
 - Cars (2 long) and buses (3 long) slide only along their direction: horizontal ones left/right, vertical ones up/down. Drag to slide.
 - Goal: slide the red car out through the exit. The red car is ours; every vehicle is drawn in our top-down voxel style (midnight-blue asphalt, walnut frame, gold-glow exit).
-- A move is one vehicle sliding any distance in one direction. Consecutive slides of the same vehicle count as one move.
+- A move is one vehicle let go in a different cell (one drag, any distance). Every move counts, also two in a row of the same vehicle, so the counter only ever goes up; the server counts the same way.
 - On screen: a move counter with the shortest move count ("Хамгийн цөөн: N"), a timer, and a "Дахин эхлэх" (restart) button that resets the board and the counter but not the timer.
 - The generator builds the day's puzzle from the seed with a known shortest solution of 12–20 moves (breadth-first search over every reachable board). The server stores the shortest length (sent to the browser) and one shortest path (never sent, except the DEV "show answer" toggle).
-- The browser sends the moves once the red car is out; the server replays every move (direction, bounds, no driving through vehicles), checks the red car is out and counts the moves.
+- Every drag is local and instant: the browser keeps the move log and sends it once the red car is out; the server replays every move (direction, bounds, no driving through vehicles), checks the red car is out and counts the moves.
 - Minimum plausible time: 10 seconds.
 - Score: 600 for solving + bonus 400 if moves ≤ shortest, falling linearly to 0 at shortest × 3 moves. Time only breaks ties.
 - Mongolian rules: "Машинуудыг зөвхөн чиглэлийн дагуу гулсуулна. Улаан машиныг гарц руу гарга."
@@ -174,19 +174,30 @@ Every mini game needs:
 - An on-screen Mongolian Cyrillic keyboard that includes **Ө** and **Ү**.
 - Any 5 Cyrillic letters are accepted as a guess (no dictionary needed).
 - Score if solved: 600 + bonus by guesses used (1→400, 2→350, 3→280, 4→200, 5→120, 6→50). Not solved: 0.
-- Content file `content/wordguess.json`: `{ "day": "2026-12-19", "word": "....." , "hint": "..." }`. The word never reaches the browser; the server returns colours only.
+- Content file `content/wordguess.json`: `{ "day": "2026-12-19", "word": "....." }`. No hint: the word is guessed from the colours alone. The word never reaches the browser; the server returns colours only.
 
-### 8.4 Шугам холбо (Connect the lines), Dec 21
-- 8×8 grid with 7–8 pairs of same-coloured dots.
-- Drag from a dot to draw a path through neighbouring cells (no diagonals) to its matching dot. Paths can't cross. Drawing over a path cuts it.
-- Goal: connect every pair AND fill every cell.
-- Exactly one solution; the generator checks this with a solver.
-- On screen: a fill percentage and a timer; a soft glow when a pair connects.
-- Colours easy to tell apart, including for colour-blind players: a small symbol inside each dot.
-- The browser sends one path per colour; the server checks endpoints, steps, overlaps and that every cell is filled.
-- Minimum plausible time: 15 seconds.
-- Score: 600 for solving + bonus 400 if solved under 2 minutes, falling linearly to 0 at 12 minutes.
-- Mongolian rules: "Ижил өнгийн цэгүүдийг шугамаар холбо. Шугамууд огтлолцохгүй, бүх нүдийг дүүргэ."
+### 8.4 Завиар уралдаан (Boat race), Dec 21
+- Single player, one run. A port of the organisers' big-screen boat game (`new-year-user/references/zavi_uraldaan.html`) at `/games/boat`: the snowy night lake, mountains, aurora, stars, falling snow, lane buoys, the boat with rowers, question and answer gates, splashes, confetti, fireworks and sounds.
+- Before starting, the player picks 1 of 12 avatars (remembered for next time). The avatar rows from the centre seat with both oars; the player's display name is shown under the boat.
+- Controls: two big round buttons in the bottom corners (◀ / ▶, at least 96px, inside the safe area). Hold one to steer that way, hold both to go straight. Desktop keys: A / ← and L / →. Light haptics on Android for gate hits.
+- 7 mental-math questions, harder each time (levels 0–6: addition, subtraction, multiplication, division, percent, a × b − c, (a + b) × c). They come from the day's seed, so everyone gets the same 7 in the same order.
+- Answer positions: the lane of each correct answer is drawn from a seeded, shuffled deck holding 3 cards per lane, and the 3 wrong answers fill the other lanes in a seeded Fisher–Yates order. Over many days each lane is correct 25% of the time, and no lane holds more than 3 of a day's 7 correct answers.
+- Passing a question gate shows the question and 4 answers (A–D, one per lane). Pass the answer gate in the correct lane. A wrong lane ends the run (crash animation, then the correct answer). The run also ends after all 7.
+- Speed: "Дунд" (5.6 units/s), +0.5 after each correct gate.
+- If the app goes to the background, the run pauses and shows "Үргэлжлүүлэх" when the player comes back. No other pause.
+- Score: each correct gate 100 + up to 40 aim bonus (40 × (1 − |offset from lane centre| ÷ 0.5)); +20 for finishing all 7. Maximum 7 × 140 + 20 = 1,000. A crash keeps the points earned so far. Time only breaks ties.
+- Time (the tie-breaker): active race time only, measured on the server between accepted gates. Each gap counts at most the time the boat needs to row it plus 1.5 s for the network, so a pause, time in the background or a reload adds nothing. The 6-second minimum is still checked on the wall clock.
+- Fair play:
+  - The browser never receives a correct lane before it has chosen. Puzzle data holds only the race physics; the questions are revealed one at a time when the server accepts the question gate.
+  - At the answer gate the browser sends only `{ lane, offset }`. The server decides correct or wrong and the points; a claimed result or bonus is ignored. |offset| over 0.5, or a lane outside 0–3, is rejected.
+  - The server times each gate against the boat speed (countdown 3 s; first question gate 21.4 units away; answer gate 39.4 units after its question gate; next question gate 25.4 units after a correct answer gate). A gate more than 400 ms sooner than the boat can row is answered `early` with a wait time and must be sent again.
+  - One attempt per day. A reload between gates continues from the next question gate. A reload after a question has been shown counts that gate as wrong, which ends the run.
+- Minimum plausible time: 6 seconds (the first question gate alone takes 6.8 s).
+- Mongolian rules:
+  1. "◀ ба ▶ товчийг дарж завиа жолоодно. Хоёуланг нь дарвал шулуун явна."
+  2. "Асуултын хаалгыг өнгөрмөгц 4 хариулт гарч ирнэ."
+  3. "Зөв хариултын хаалгаар гараарай. Буруу хаалга бол уралдаан дуусна."
+  4. "Зөв хаалга бүр 100 оноо. Яг голоор нь гарвал +40 хүртэл бонус. 7 асуулт."
 
 ### 8.5 Холбоос (Connections), Dec 23
 - 16 company-related words. Find 4 hidden groups of 4.
@@ -263,7 +274,7 @@ Enabled only when `DEV_MODE=true` **and** the app is not running in production. 
 3. **Day engine + developer mode:** day picker, test users.
 4. **Daily login points + leaderboard:** realtime, prize table, organiser badges, pinned own row, final freeze.
 5. **Trivia:** full server flow, results screen.
-6. **Mini games**, one per step, each with its Mongolian how-to-play screen: 6a Snow Dominoes · 6b Unblock the car · 6c Word guess · 6d Connect the lines · 6e Connections.
+6. **Mini games**, one per step, each with its Mongolian how-to-play screen: 6a Snow Dominoes · 6b Unblock the car · 6c Word guess · 6d Boat race · 6e Connections.
 7. **Admin page** (organisers only): see all players and attempts, disqualify a player, export winners to CSV (rank, name, email, prize).
 8. **Hardening:**
    - unit tests for scoring, tie-breaks, prize ranks with organisers skipped, and puzzle uniqueness
@@ -279,7 +290,7 @@ After each step: screenshot the new screens at 390×844, check the console, run 
 
 - `content/trivia.json`: 18 questions (6 days × 3), in Mongolian
 - `content/connections.json`: 4 groups × 4 words
-- `content/wordguess.json`: one 5-letter Mongolian word + hint
+- `content/wordguess.json`: one 5-letter Mongolian word
 - The organisers' 4 email addresses (to set `is_organizer`)
 
 Until these exist, use the sample content from `seed:dev`, and label it clearly in the UI as sample content in developer mode.

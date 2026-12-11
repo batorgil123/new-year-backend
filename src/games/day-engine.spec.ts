@@ -24,7 +24,7 @@ describe('getGameDay', () => {
   it('runs the schedule from 14 to 24 Dec', () => {
     expect(at('2026-12-14T00:00:00+08:00').game).toBe('trivia');
     expect(at('2026-12-17T12:00:00+08:00').game).toBe('unblock');
-    expect(at('2026-12-21T12:00:00+08:00').game).toBe('lines');
+    expect(at('2026-12-21T12:00:00+08:00').game).toBe('boat');
     expect(at('2026-12-23T23:59:00+08:00').game).toBe('connections');
     expect(at('2026-12-24T14:59:00+08:00')).toMatchObject({
       state: 'active',
@@ -55,6 +55,23 @@ describe('calendar', () => {
       'today',
       'locked',
     ]);
+  });
+
+  it('never marks a day after today as played (a test attempt from a later DEV date)', () => {
+    const strip = calendar(
+      at('2026-12-17T09:00:00+08:00'),
+      new Set(['2026-12-14', '2026-12-17', '2026-12-21', '2026-12-23']),
+    );
+    const byDay = new Map(strip.map((d) => [d.day, d.status]));
+    expect(byDay.get('2026-12-14')).toBe('played');
+    expect(byDay.get('2026-12-17')).toBe('played');
+    expect(byDay.get('2026-12-21')).toBe('locked');
+    expect(byDay.get('2026-12-23')).toBe('locked');
+    const before = calendar(
+      at('2026-12-10T09:00:00+08:00'),
+      new Set(['2026-12-14']),
+    );
+    expect(before.every((d) => d.status === 'locked')).toBe(true);
   });
 
   it('shows everything locked before the start and nothing playable after the close', () => {

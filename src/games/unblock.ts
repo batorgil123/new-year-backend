@@ -146,8 +146,8 @@ export function checkUnblock(
         ? [to!, pos[v!] - 1]
         : [pos[v!] + s.len[v!], to! + s.len[v!] - 1];
     for (let k = from; k <= last; k++) if (g[cellOf(s, v!, k)] >= 0) return bad;
-    const prev = i ? (submission[i - 1] as UnblockMove).v : -1;
-    if (v !== prev) moves++;
+    // Every slide is a move, as the browser's counter shows it (a car let go in a new cell)
+    moves++;
     pos[v!] = to!;
   }
   if (!solved(pos)) return { ok: false, reason: 'unsolved', failing: [] };

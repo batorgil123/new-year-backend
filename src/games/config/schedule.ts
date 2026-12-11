@@ -4,7 +4,7 @@
 export const GAME_TIMEZONE = 'Asia/Ulaanbaatar';
 
 export type GameType =
-  'trivia' | 'dominoes' | 'connections' | 'wordguess' | 'unblock' | 'lines';
+  'trivia' | 'dominoes' | 'connections' | 'wordguess' | 'unblock' | 'boat';
 
 export const GAME_TYPES: readonly GameType[] = [
   'trivia',
@@ -12,7 +12,7 @@ export const GAME_TYPES: readonly GameType[] = [
   'connections',
   'wordguess',
   'unblock',
-  'lines',
+  'boat',
 ];
 
 /** Where a game's daily content comes from. */
@@ -22,7 +22,7 @@ export const CONTENT_SOURCE: Record<GameType, 'content' | 'generated'> = {
   wordguess: 'content',
   dominoes: 'generated',
   unblock: 'generated',
-  lines: 'generated',
+  boat: 'generated',
 };
 
 export type ScheduleDay = { day: string; game: GameType };
@@ -35,7 +35,7 @@ export const SCHEDULE: readonly ScheduleDay[] = [
   { day: '2026-12-18', game: 'trivia' },
   { day: '2026-12-19', game: 'wordguess' },
   { day: '2026-12-20', game: 'trivia' },
-  { day: '2026-12-21', game: 'lines' },
+  { day: '2026-12-21', game: 'boat' },
   { day: '2026-12-22', game: 'trivia' },
   { day: '2026-12-23', game: 'connections' },
   { day: '2026-12-24', game: 'trivia' },

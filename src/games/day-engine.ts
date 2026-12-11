@@ -67,11 +67,16 @@ export function getGameDay(now: Date): GameDay {
 
 export type CalendarStatus = 'played' | 'missed' | 'today' | 'locked';
 
-/** The 11-day strip: played / missed / today / locked for one player. */
+/**
+ * The 11-day strip: played / missed / today / locked for one player. A day after
+ * today (the DEV clock's today in developer mode) is always locked, even if a test
+ * attempt was saved for it.
+ */
 export function calendar(gameDay: GameDay, playedDays: ReadonlySet<string>) {
   return SCHEDULE.map(({ day, game }) => {
     let status: CalendarStatus;
-    if (playedDays.has(day)) status = 'played';
+    if (gameDay.state !== 'closed' && day > gameDay.day) status = 'locked';
+    else if (playedDays.has(day)) status = 'played';
     else if (gameDay.state === 'active' && day === gameDay.day)
       status = 'today';
     else if (gameDay.state === 'closed' || day < gameDay.day) status = 'missed';

@@ -6,6 +6,7 @@ import {
   seededShuffle,
   type ConnectionsSet,
   type WordGuess,
+  wordGuessPuzzle,
 } from './content';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -19,7 +20,7 @@ const sampleConnections: {
   day: string;
   groups: { title: string; words: string[]; level: number }[];
 } = sampleFile<ConnectionsSet>('connections.json');
-const sampleWord: { day: string; word: string; hint: string } =
+const sampleWord: { day: string; word: string } =
   sampleFile<WordGuess>('wordguess.json');
 
 const q = (over: Record<string, unknown> = {}) => ({
@@ -93,6 +94,14 @@ describe('checkWordGuess', () => {
     expect(
       checkWordGuess({ ...sampleWord, word: 'HELLO' }).errors,
     ).toHaveLength(1);
+  });
+
+  it('has no hint: an old hint field is dropped and the browser data is the length only', () => {
+    const r = checkWordGuess({ ...sampleWord, hint: 'Өвлийн ...' });
+    expect(r.errors).toEqual([]);
+    expect(r.value).toEqual({ day: '2026-12-19', word: 'ӨВГӨН' });
+    expect(sampleWord).not.toHaveProperty('hint');
+    expect(wordGuessPuzzle(r.value!).data).toEqual({ length: 5 });
   });
 });
 

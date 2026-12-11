@@ -16,7 +16,7 @@ export type ConnectionsGroup = {
   level: number;
 };
 export type ConnectionsSet = { day: string; groups: ConnectionsGroup[] };
-export type WordGuess = { day: string; word: string; hint: string };
+export type WordGuess = { day: string; word: string };
 
 export type Checked<T> = {
   value: T | null;
@@ -162,11 +162,9 @@ export function checkWordGuess(input: unknown): Checked<WordGuess> {
   if (!MN_WORD.test(word)) {
     errors.push('wordguess: word must be exactly 5 Mongolian Cyrillic letters');
   }
-  if (!isText(raw?.hint)) errors.push('wordguess: hint is empty');
+  // No hint: the word is guessed from the colours alone (an old hint field is ignored)
   return {
-    value: errors.length
-      ? null
-      : { day: day as string, word, hint: String(raw?.hint).trim() },
+    value: errors.length ? null : { day: day as string, word },
     errors,
     warnings: [],
   };
@@ -248,7 +246,7 @@ export function wordGuessPuzzle(w: WordGuess) {
     day: w.day,
     gameType: 'wordguess' as const,
     seed: `${w.day}:wordguess`,
-    data: { length: 5, hint: w.hint },
+    data: { length: 5 },
     solution: { word: w.word },
   };
 }

@@ -150,7 +150,7 @@ describe('checkUnblock', () => {
     });
   });
 
-  it('counts consecutive slides of one vehicle as one move', () => {
+  it('counts every slide, also two in a row of the same vehicle', () => {
     // Split the first slide into a back-and-forth of the same vehicle
     // Any slide of 2+ cells can be dragged in two goes
     const k = solution.findIndex(
@@ -163,7 +163,7 @@ describe('checkUnblock', () => {
     const split = [...solution.slice(0, k), half, m, ...solution.slice(k + 1)];
     expect(checkUnblock(data, split)).toMatchObject({
       ok: true,
-      moves: data.shortest,
+      moves: data.shortest + 1,
     });
   });
 });

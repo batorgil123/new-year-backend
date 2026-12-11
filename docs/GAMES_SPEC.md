@@ -161,10 +161,10 @@ Every mini game needs:
 - 6×6 parking grid with an exit on the right side of row 3.
 - Cars (2 long) and buses (3 long) slide only along their direction: horizontal ones left/right, vertical ones up/down. Drag to slide.
 - Goal: slide the red car out through the exit. The red car is ours; every vehicle is drawn in our top-down voxel style (midnight-blue asphalt, walnut frame, gold-glow exit).
-- A move is one vehicle sliding any distance in one direction. Consecutive slides of the same vehicle count as one move.
+- A move is one vehicle let go in a different cell (one drag, any distance). Every move counts, also two in a row of the same vehicle, so the counter only ever goes up; the server counts the same way.
 - On screen: a move counter with the shortest move count ("Хамгийн цөөн: N"), a timer, and a "Дахин эхлэх" (restart) button that resets the board and the counter but not the timer.
 - The generator builds the day's puzzle from the seed with a known shortest solution of 12–20 moves (breadth-first search over every reachable board). The server stores the shortest length (sent to the browser) and one shortest path (never sent, except the DEV "show answer" toggle).
-- The browser sends the moves once the red car is out; the server replays every move (direction, bounds, no driving through vehicles), checks the red car is out and counts the moves.
+- Every drag is local and instant: the browser keeps the move log and sends it once the red car is out; the server replays every move (direction, bounds, no driving through vehicles), checks the red car is out and counts the moves.
 - Minimum plausible time: 10 seconds.
 - Score: 600 for solving + bonus 400 if moves ≤ shortest, falling linearly to 0 at shortest × 3 moves. Time only breaks ties.
 - Mongolian rules: "Машинуудыг зөвхөн чиглэлийн дагуу гулсуулна. Улаан машиныг гарц руу гарга."
@@ -174,7 +174,7 @@ Every mini game needs:
 - An on-screen Mongolian Cyrillic keyboard that includes **Ө** and **Ү**.
 - Any 5 Cyrillic letters are accepted as a guess (no dictionary needed).
 - Score if solved: 600 + bonus by guesses used (1→400, 2→350, 3→280, 4→200, 5→120, 6→50). Not solved: 0.
-- Content file `content/wordguess.json`: `{ "day": "2026-12-19", "word": "....." , "hint": "..." }`. The word never reaches the browser; the server returns colours only.
+- Content file `content/wordguess.json`: `{ "day": "2026-12-19", "word": "....." }`. No hint: the word is guessed from the colours alone. The word never reaches the browser; the server returns colours only.
 
 ### 8.4 Завиар уралдаан (Boat race), Dec 21
 - Single player, one run. A port of the organisers' big-screen boat game (`new-year-user/references/zavi_uraldaan.html`) at `/games/boat`: the snowy night lake, mountains, aurora, stars, falling snow, lane buoys, the boat with rowers, question and answer gates, splashes, confetti, fireworks and sounds.
@@ -290,7 +290,7 @@ After each step: screenshot the new screens at 390×844, check the console, run 
 
 - `content/trivia.json`: 18 questions (6 days × 3), in Mongolian
 - `content/connections.json`: 4 groups × 4 words
-- `content/wordguess.json`: one 5-letter Mongolian word + hint
+- `content/wordguess.json`: one 5-letter Mongolian word
 - The organisers' 4 email addresses (to set `is_organizer`)
 
 Until these exist, use the sample content from `seed:dev`, and label it clearly in the UI as sample content in developer mode.

@@ -16,7 +16,14 @@ import {
   type ConnectionsProgress,
 } from './connections';
 import type { ConnectionsGroup } from './content';
-import { checkDominoes, dominoBonus, generateDominoes } from './dominoes';
+import {
+  generateSnowRun,
+  snowRunMove,
+  snowRunView,
+  startProgress as snowRunStart,
+  type SnowRunData,
+  type SnowRunProgress,
+} from './snowrun';
 import {
   checkUnblock,
   generateUnblock,
@@ -24,11 +31,13 @@ import {
   type UnblockPuzzle,
 } from './unblock';
 import {
-  startProgress as wordGuessStart,
-  wordGuessMove,
-  wordGuessView,
-  type WordGuessProgress,
-} from './wordguess';
+  generateWhack,
+  startProgress as whackStart,
+  whackMove,
+  whackView,
+  type WhackData,
+  type WhackProgress,
+} from './whack';
 
 export const FINISH_POINTS = 600;
 
@@ -50,6 +59,8 @@ export type MoveResult = {
    * paused or in the background); otherwise the time since the start
    */
   finished?: { score: number; solved: boolean; activeMs?: number };
+  /** Points so far, kept on the attempt between moves (snow run: the best run yet) */
+  score?: number;
 };
 
 type Data = Record<string, unknown>;
@@ -78,19 +89,27 @@ export type MiniGame = {
     progress: unknown,
     done: boolean,
     atMs: number,
+    /** The puzzle as the browser has it */
+    data: Data,
   ) => unknown;
 };
 
 export const MINI_GAMES: Partial<Record<GameType, MiniGame>> = {
-  dominoes: {
-    minMs: 5_000,
-    build: (day) => {
-      const { data, solution } = generateDominoes(`dominoes:${day}`);
-      return { data, solution: { placements: solution } };
-    },
-    check: (data, submission) =>
-      checkDominoes(data as Parameters<typeof checkDominoes>[0], submission),
-    bonus: dominoBonus,
+  // Цасан гүйлт (§8.1): one move per run; the server replays each run's inputs
+  snowrun: {
+    // Three runs, each at least a few seconds to the first obstacle
+    minMs: 6_000,
+    build: (day) => generateSnowRun(`snowrun:${day}`),
+    startProgress: snowRunStart,
+    move: (data, _solution, progress, move, atMs) =>
+      snowRunMove(
+        data as SnowRunData,
+        progress as SnowRunProgress | undefined,
+        move,
+        atMs,
+      ),
+    view: (_solution, progress) =>
+      snowRunView(progress as SnowRunProgress | undefined),
   },
   unblock: {
     // 12+ moves can't honestly be dragged in under 10 s
@@ -123,27 +142,25 @@ export const MINI_GAMES: Partial<Record<GameType, MiniGame>> = {
   },
 };
 
-// The word never reaches the browser while playing (§8.3)
-const wordOf = (solution: Data) => String(solution.word);
-
-MINI_GAMES.wordguess = {
+// Цасан хүн цохих (§8.3): {begin}, then the round's taps; the server replays them
+MINI_GAMES.whack = {
+  // The 30 s round is checked by the game itself; a reload mid-round (which ends it)
+  // comes after two 3 s countdowns at the least
   minMs: 5_000,
-  startProgress: wordGuessStart,
-  move: (_data, solution, progress, guess) =>
-    wordGuessMove(
-      wordOf(solution),
-      progress as WordGuessProgress | undefined,
-      guess,
+  build: (day) => generateWhack(`whack:${day}`),
+  startProgress: whackStart,
+  move: (data, _solution, progress, move, atMs) =>
+    whackMove(
+      data as WhackData,
+      progress as WhackProgress | undefined,
+      move,
+      atMs,
     ),
-  view: (solution, progress, done) =>
-    wordGuessView(
-      wordOf(solution),
-      progress as WordGuessProgress | undefined,
-      done,
-    ),
+  view: (_solution, progress, _done, _atMs, data) =>
+    whackView(data as WhackData, progress as WhackProgress | undefined),
 };
 
-// Завиар уралдаан (§8.4): one move per gate; the server times every gate
+// Завь ба бодлого (§8.4): one move per gate; the server times every gate
 MINI_GAMES.boat = {
   // The first question gate can't be reached before ~6.4 s (3 s countdown + rowing)
   minMs: 6_000,

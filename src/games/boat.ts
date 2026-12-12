@@ -1,4 +1,4 @@
-// Завиар уралдаан (Boat race): row through 7 question gates. Passing a question gate
+// Завь ба бодлого (Boat race): row through 7 question gates. Passing a question gate
 // reveals the question and its 4 answers; the answer gate behind it has one lane per
 // answer, and only the correct lane lets the boat through. A wrong lane ends the run.
 // Pure functions only: generate, move, view. The browser never learns a correct lane

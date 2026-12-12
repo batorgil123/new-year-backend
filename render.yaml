@@ -25,3 +25,6 @@ services:
       # Имэйл + нууц үгээр нэвтрэх: зөвшөөрөгдсөн домэйн (жишээ нь techpack.mn)
       - key: ALLOWED_EMAIL_DOMAINS
         sync: false
+      # Онооны самбарт харуулахгүй имэйлүүд (апп бүтээгчид), таслалаар
+      - key: BOARD_HIDDEN_EMAILS
+        sync: false

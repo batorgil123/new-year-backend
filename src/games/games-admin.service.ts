@@ -7,7 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { UserJwtPayload } from '../auth/auth.types';
 import { UserEntity, type ModerationEntry } from '../db/schemas';
-import { FINAL_CLOSE } from './config/schedule';
+import { FINAL_BOARD } from './day-engine';
 import {
   AttemptEntity,
   DailyLoginEntity,
@@ -190,7 +190,8 @@ export class GamesAdminService {
       prize: r.prize!,
     }));
     return {
-      final: now >= FINAL_CLOSE,
+      // Winners are final once the last game started by 15:00 has ended
+      final: now >= FINAL_BOARD,
       total: rows.reduce((sum, r) => sum + r.prize, 0),
       rows,
     };

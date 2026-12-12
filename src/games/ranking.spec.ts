@@ -1,5 +1,8 @@
 import { PRIZE_TIERS, prizeFor } from './config/prizes';
 import {
+  BOARD_PLACES,
+  boardHiddenEmails,
+  boardRows,
   pointsToPrize,
   rankPlayers,
   wouldBeRank,
@@ -105,5 +108,40 @@ describe('own row', () => {
   it('gives a hidden test account its would-be place', () => {
     expect(wouldBeRank(ranked, player('me', 505))).toBe(11);
     expect(wouldBeRank(ranked, player('me', 0))).toBe(61);
+  });
+});
+
+describe('the public board: places 1–50 plus my own row', () => {
+  const nth = (i: number, isOrganizer = false): PlayerTotals => ({
+    id: `u${i}`,
+    name: `P${i}`,
+    department: null,
+    isOrganizer,
+    points: 1000 - i,
+    durationMs: 0,
+    lastFinishedAt: null,
+  });
+  const ranked = rankPlayers([
+    ...Array.from({ length: 60 }, (_, i) => nth(i)),
+    nth(5.5, true),
+  ]);
+
+  it('shows down to place 50, organisers between them included', () => {
+    const rows = boardRows(ranked, 'u0');
+    expect(rows.filter((r) => r.rank !== null)).toHaveLength(BOARD_PLACES);
+    expect(rows.at(-1)!.rank).toBe(50);
+    expect(rows.some((r) => r.isOrganizer)).toBe(true);
+  });
+
+  it('adds my own row when I am further down, and nobody else', () => {
+    const rows = boardRows(ranked, 'u57');
+    expect(rows).toHaveLength(BOARD_PLACES + 2);
+    expect(rows.at(-1)).toMatchObject({ id: 'u57', rank: 58 });
+  });
+
+  it('reads the hidden emails, trimmed and lower-cased', () => {
+    const off = boardHiddenEmails({ BOARD_HIDDEN_EMAILS: ' A@x.mn, b@Y.mn ,' });
+    expect([...off]).toEqual(['a@x.mn', 'b@y.mn']);
+    expect(boardHiddenEmails({}).size).toBe(0);
   });
 });

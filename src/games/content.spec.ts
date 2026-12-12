@@ -1,12 +1,9 @@
 import {
   checkConnections,
   checkTrivia,
-  checkWordGuess,
   connectionsPuzzle,
   seededShuffle,
   type ConnectionsSet,
-  type WordGuess,
-  wordGuessPuzzle,
 } from './content';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -20,8 +17,6 @@ const sampleConnections: {
   day: string;
   groups: { title: string; words: string[]; level: number }[];
 } = sampleFile<ConnectionsSet>('connections.json');
-const sampleWord: { day: string; word: string } =
-  sampleFile<WordGuess>('wordguess.json');
 
 const q = (over: Record<string, unknown> = {}) => ({
   day: '2026-12-14',
@@ -76,32 +71,6 @@ describe('checkConnections', () => {
     const bad = structuredClone(sampleConnections);
     bad.groups[1].words[0] = 'цас';
     expect(checkConnections(bad).errors.join()).toMatch(/appears twice/);
-  });
-});
-
-describe('checkWordGuess', () => {
-  it('accepts the sample word with Ө', () => {
-    expect(checkWordGuess(sampleWord).value?.word).toBe('ӨВГӨН');
-  });
-
-  it('upper-cases the word and rejects wrong length or Latin letters', () => {
-    expect(checkWordGuess({ ...sampleWord, word: 'өвгөн' }).value?.word).toBe(
-      'ӨВГӨН',
-    );
-    expect(
-      checkWordGuess({ ...sampleWord, word: 'ӨВГӨНӨ' }).errors,
-    ).toHaveLength(1);
-    expect(
-      checkWordGuess({ ...sampleWord, word: 'HELLO' }).errors,
-    ).toHaveLength(1);
-  });
-
-  it('has no hint: an old hint field is dropped and the browser data is the length only', () => {
-    const r = checkWordGuess({ ...sampleWord, hint: 'Өвлийн ...' });
-    expect(r.errors).toEqual([]);
-    expect(r.value).toEqual({ day: '2026-12-19', word: 'ӨВГӨН' });
-    expect(sampleWord).not.toHaveProperty('hint');
-    expect(wordGuessPuzzle(r.value!).data).toEqual({ length: 5 });
   });
 });
 

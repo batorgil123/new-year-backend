@@ -4,13 +4,13 @@
 export const GAME_TIMEZONE = 'Asia/Ulaanbaatar';
 
 export type GameType =
-  'trivia' | 'dominoes' | 'connections' | 'wordguess' | 'unblock' | 'boat';
+  'trivia' | 'snowrun' | 'connections' | 'whack' | 'unblock' | 'boat';
 
 export const GAME_TYPES: readonly GameType[] = [
   'trivia',
-  'dominoes',
+  'snowrun',
   'connections',
-  'wordguess',
+  'whack',
   'unblock',
   'boat',
 ];
@@ -19,8 +19,8 @@ export const GAME_TYPES: readonly GameType[] = [
 export const CONTENT_SOURCE: Record<GameType, 'content' | 'generated'> = {
   trivia: 'content',
   connections: 'content',
-  wordguess: 'content',
-  dominoes: 'generated',
+  whack: 'generated',
+  snowrun: 'generated',
   unblock: 'generated',
   boat: 'generated',
 };
@@ -29,11 +29,11 @@ export type ScheduleDay = { day: string; game: GameType };
 
 export const SCHEDULE: readonly ScheduleDay[] = [
   { day: '2026-12-14', game: 'trivia' },
-  { day: '2026-12-15', game: 'dominoes' },
+  { day: '2026-12-15', game: 'snowrun' },
   { day: '2026-12-16', game: 'trivia' },
   { day: '2026-12-17', game: 'unblock' },
   { day: '2026-12-18', game: 'trivia' },
-  { day: '2026-12-19', game: 'wordguess' },
+  { day: '2026-12-19', game: 'whack' },
   { day: '2026-12-20', game: 'trivia' },
   { day: '2026-12-21', game: 'boat' },
   { day: '2026-12-22', game: 'trivia' },
@@ -44,7 +44,10 @@ export const SCHEDULE: readonly ScheduleDay[] = [
 export const FIRST_DAY = SCHEDULE[0].day;
 export const LAST_DAY = SCHEDULE[SCHEDULE.length - 1].day;
 
-/** No points after this instant (24 Dec 15:00 Ulaanbaatar). */
+/** Each game day's game opens at this Ulaanbaatar time (and closes at midnight). */
+export const OPENS_AT = '12:00';
+
+/** The last day closes early: no new games after 24 Dec 15:00 Ulaanbaatar. */
 export const FINAL_CLOSE = new Date('2026-12-24T15:00:00+08:00');
 
 export function gameForDay(day: string): GameType | null {

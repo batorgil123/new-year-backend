@@ -6,7 +6,12 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { GameType } from './config/schedule';
-import { getGameDay } from './day-engine';
+import {
+  getGameDay,
+  playableUntil,
+  startRefusal,
+  stillPlayable,
+} from './day-engine';
 import { AttemptEntity, PuzzleEntity, type AttemptDoc } from './game.schemas';
 import { LeaderboardService } from './leaderboard.service';
 import { FINISH_POINTS, MINI_GAMES, isMiniGame } from './mini-games';
@@ -60,29 +65,83 @@ export class MiniGameService {
     return this.puzzles.findOne({ day }).select('+solution').lean();
   }
 
-  /** Today's open mini game, or an error for the write endpoints. */
+  /** Today's mini game, if a new one can be started now (12:00 until closing). */
   private today(now: Date) {
     const today = getGameDay(now);
-    if (today.state !== 'active' || !isMiniGame(today.game)) {
-      throw new ConflictException('Өнөөдрийн тоглоом нээлттэй биш байна');
+    const refusal = startRefusal(today);
+    if (refusal || today.state !== 'active' || !isMiniGame(today.game)) {
+      throw new ConflictException(
+        refusal ?? 'Өнөөдрийн тоглоом нээлттэй биш байна',
+      );
     }
     return { day: today.day, game: today.game, rules: MINI_GAMES[today.game]! };
   }
 
+  /**
+   * The player's mini game in progress, if it still takes moves: its day's hours, or up to
+   * 10 minutes after the start (a game started at 23:58 can be finished after midnight).
+   * One past that is closed as expired.
+   */
+  private async live(userId: string, now: Date) {
+    const started = await this.attempts
+      .find({
+        userId,
+        status: 'started',
+        gameType: { $in: Object.keys(MINI_GAMES) as GameType[] },
+        // A DEV clock set back leaves a later day's game alone
+        startedAt: { $lte: now },
+      })
+      .sort({ startedAt: -1 });
+    let live: AttemptDoc | null = null;
+    for (const attempt of started) {
+      if (!live && stillPlayable(attempt, now)) live = attempt;
+      else await this.expire(attempt);
+    }
+    return live;
+  }
+
+  private async expire(attempt: AttemptDoc) {
+    const until = playableUntil(attempt);
+    const done = await this.attempts.updateOne(
+      { _id: attempt._id, status: 'started' },
+      {
+        $set: {
+          status: 'expired',
+          finishedAt: until,
+          durationMs: until.getTime() - attempt.startedAt.getTime(),
+        },
+      },
+    );
+    if (done.modifiedCount) await this.leaderboard.bump();
+  }
+
+  /** The attempt a move or a submission is for: the live one, with its day's rules */
+  private async playing(userId: string, now: Date) {
+    const attempt = await this.live(userId, now);
+    const rules = attempt && MINI_GAMES[attempt.gameType];
+    if (!attempt || !rules) return null;
+    return { attempt, day: attempt.day, game: attempt.gameType, rules };
+  }
+
   async state(userId: string, now: Date, showAnswer: boolean) {
     const today = getGameDay(now);
+    // A game in progress stays on screen until it ends, even past midnight
+    const live = await this.live(userId, now);
+    const day = live?.day ?? today.day;
+    const game = live?.gameType ?? today.game;
     const base = {
-      day: today.day,
-      game: today.game,
+      day,
+      game,
       serverNow: now.toISOString(),
+      hours: today.hours,
     };
-    if (today.state !== 'active' || !isMiniGame(today.game)) {
+    if (!live && (today.state !== 'active' || !isMiniGame(game))) {
       return { ...base, phase: 'off' as const };
     }
-    const rules = MINI_GAMES[today.game]!;
+    const rules = MINI_GAMES[game!]!;
     const [attempt, puzzle] = await Promise.all([
-      this.attempts.findOne({ userId, day: today.day }),
-      this.puzzle(today.day, today.game),
+      live ?? this.attempts.findOne({ userId, day }),
+      this.puzzle(day, game!),
     ]);
     // Sample content is labelled in developer mode (§13)
     const sample = puzzle?.source === 'sample';
@@ -102,6 +161,7 @@ export class MiniGameService {
           details.progress,
           false,
           now.getTime() - attempt.startedAt.getTime(),
+          puzzle?.data ?? {},
         ),
         startedAt: attempt.startedAt.toISOString(),
         // Developer mode "show answer" only
@@ -119,6 +179,7 @@ export class MiniGameService {
         details.progress,
         true,
         attempt.durationMs ?? 0,
+        puzzle?.data ?? {},
       ),
       submission: details.submission,
       results: {
@@ -169,13 +230,16 @@ export class MiniGameService {
     submission: unknown,
     showAnswer: boolean,
   ) {
-    const { day, game, rules } = this.today(now);
+    const playing = await this.playing(userId, now);
+    if (!playing) {
+      return { ...(await this.state(userId, now, showAnswer)), check: null };
+    }
+    const { attempt, day, game, rules } = playing;
     if (!rules.check || !rules.bonus) {
       throw new BadRequestException('Энэ тоглоомд нүүдлээр тоглоно');
     }
-    const attempt = await this.attempts.findOne({ userId, day });
     const puzzle = await this.puzzle(day, game);
-    if (!attempt || attempt.status !== 'started' || !puzzle) {
+    if (!puzzle) {
       return { ...(await this.state(userId, now, showAnswer)), check: null };
     }
     const check = rules.check(puzzle.data, submission);
@@ -199,12 +263,15 @@ export class MiniGameService {
 
   /** Move games: each move is checked on the server; the result says only what it revealed. */
   async move(userId: string, now: Date, move: unknown, showAnswer: boolean) {
-    const { day, game, rules } = this.today(now);
+    const playing = await this.playing(userId, now);
+    if (!playing) {
+      return { ...(await this.state(userId, now, showAnswer)), move: null };
+    }
+    const { attempt, day, game, rules } = playing;
     if (!rules.move)
       throw new BadRequestException('Энэ тоглоомд нүүдэл байхгүй');
-    const attempt = await this.attempts.findOne({ userId, day });
     const puzzle = await this.puzzle(day, game);
-    if (!attempt || attempt.status !== 'started' || !puzzle) {
+    if (!puzzle) {
       return { ...(await this.state(userId, now, showAnswer)), move: null };
     }
     const details: Details = attempt.details ?? {};
@@ -239,6 +306,8 @@ export class MiniGameService {
           $set: {
             'details.progress': result.progress,
             'details.moves': moves + 1,
+            // Points so far count even if the game is left unfinished (it expires)
+            ...(result.score !== undefined && { score: result.score }),
           },
         },
       );

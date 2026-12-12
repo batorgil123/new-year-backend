@@ -9,12 +9,12 @@ import {
   connectionsPuzzle,
   type ConnectionsSet,
 } from './content';
-import { countSolutions, dominoBonus, generateDominoes } from './dominoes';
 import { MINI_GAMES } from './mini-games';
 import { rankPlayers, type PlayerTotals } from './ranking';
+import { FINISH_MM, runPoints } from './snowrun-sim';
 import { triviaPoints, TRIVIA_QUESTIONS } from './trivia-scoring';
 import { MAX_SHORTEST, generateUnblock, unblockBonus } from './unblock';
-import { wordGuessScore } from './wordguess';
+import { whackPoints } from './whack-rules';
 
 // Step 8 hardening (GAMES_SPEC §12): cross-game rules the per-game specs don't cover.
 
@@ -26,9 +26,9 @@ const sample = <T>(name: string): T =>
 /** Best possible score for each game type, from each game's own scoring. */
 const BEST: Record<string, number> = {
   trivia: TRIVIA_QUESTIONS * triviaPoints(true, 0),
-  dominoes: 600 + dominoBonus(0),
+  snowrun: runPoints(FINISH_MM),
   connections: connectionsScore(4, 0),
-  wordguess: wordGuessScore(1),
+  whack: whackPoints(1, 1),
   unblock: 600 + unblockBonus(MAX_SHORTEST, MAX_SHORTEST),
   boat: BOAT_QUESTIONS * (GATE_POINTS + aimBonus(0)) + FINISH_BONUS,
 };
@@ -47,7 +47,6 @@ describe('points across the event (§6)', () => {
 
   it('every bonus stays within 0–400 and never grows with more time or moves', () => {
     const curves: [string, (n: number) => number, number[]][] = [
-      ['dominoes', dominoBonus, range(0, 20 * 60_000, 15_000)],
       ['unblock', (m) => unblockBonus(m, 14), range(0, 60, 1)],
       ['trivia', (ms) => triviaPoints(true, ms) - 200, range(0, 20_000, 250)],
     ];
@@ -72,17 +71,6 @@ describe('points across the event (§6)', () => {
 });
 
 describe('puzzle uniqueness', () => {
-  it('the real dominoes day and 60 other seeds each have exactly one solution', () => {
-    const seeds = [
-      ...daysFor('dominoes').map((d) => `dominoes:${d}`),
-      ...Array.from({ length: 60 }, (_, i) => `hardening:${i}`),
-    ];
-    for (const seed of seeds) {
-      const { data } = generateDominoes(seed);
-      expect([seed, countSolutions(data, 3)]).toEqual([seed, 1]);
-    }
-  });
-
   it('connections: 16 different words, each in exactly one group, all on the board', () => {
     const set = sample<ConnectionsSet>('connections.json');
     expect(checkConnections(set).errors).toEqual([]);

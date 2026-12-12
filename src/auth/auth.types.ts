@@ -4,6 +4,8 @@ export interface PortalUserInfo {
   id: string;
   name: string;
   email: string;
+  /** Dev хэрэгсэл ашиглах эрхтэй эсэх (админ эсвэл test хэрэглэгч) */
+  dev: boolean;
 }
 
 export interface UserLoginResult {
@@ -19,6 +21,8 @@ export interface UserJwtPayload {
   email: string;
   name: string;
   role: 'user';
+  /** isAdmin || isTest — dev хэрэгсэл (цаг солих, хариу харах, test хэрэглэгч) */
+  dev?: boolean;
 }
 
 /**

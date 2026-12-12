@@ -5,7 +5,7 @@ import { MiniGameService } from './mini-game.service';
 
 /** DEV panel "show answer" toggle; ignored outside developer mode. */
 const showAnswer = (req: UserRequest) =>
-  isDevMode() && req.headers['x-dev-show-answer'] === '1';
+  isDevMode(req) && req.headers['x-dev-show-answer'] === '1';
 
 @Controller('games/mini')
 @UseGuards(UserGuard)

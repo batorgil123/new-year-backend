@@ -83,35 +83,27 @@ describe('calendar', () => {
 });
 
 describe('developer mode', () => {
-  const env = { ...process.env };
-  afterEach(() => {
-    process.env = { ...env };
-  });
-  const req = (h: Record<string, string>) => ({ headers: h }) as Request;
+  const req = (h: Record<string, string>, dev?: boolean) =>
+    ({
+      headers: h,
+      ...(dev === undefined ? {} : { portalUser: { dev } }),
+    }) as unknown as Request;
+  const clock = { 'x-dev-now': '2026-12-20T10:00:00+08:00' };
 
-  it('only turns on with DEV_MODE=true and NODE_ENV=development', () => {
-    process.env.DEV_MODE = 'true';
-    process.env.NODE_ENV = 'production';
-    expect(isDevMode()).toBe(false);
-    delete process.env.NODE_ENV;
-    expect(isDevMode()).toBe(false);
-    process.env.NODE_ENV = 'development';
-    expect(isDevMode()).toBe(true);
+  it('is on only for a signed-in admin or test account', () => {
+    expect(isDevMode(req({}))).toBe(false);
+    expect(isDevMode(req({}, false))).toBe(false);
+    expect(isDevMode(req({}, true))).toBe(true);
   });
 
-  it('ignores the clock override outside developer mode', () => {
-    process.env.DEV_MODE = 'false';
-    const now = requestNow(req({ 'x-dev-now': '2026-12-20T10:00:00+08:00' }));
+  it('ignores the clock override for everyone else', () => {
+    const now = requestNow(req(clock, false));
     expect(Math.abs(now.getTime() - Date.now())).toBeLessThan(1000);
   });
 
-  it('uses the clock override in developer mode', () => {
-    process.env.DEV_MODE = 'true';
-    process.env.NODE_ENV = 'development';
-    expect(
-      requestNow(
-        req({ 'x-dev-now': '2026-12-20T10:00:00+08:00' }),
-      ).toISOString(),
-    ).toBe('2026-12-20T02:00:00.000Z');
+  it('uses the clock override for admins and test accounts', () => {
+    expect(requestNow(req(clock, true)).toISOString()).toBe(
+      '2026-12-20T02:00:00.000Z',
+    );
   });
 });

@@ -154,17 +154,19 @@ export class AuthService {
     if (!clean) return null;
     const user = await this.userModel.findOne({ email: clean }).lean();
     if (!user) return null;
+    const dev = !!user.isAdmin || !!user.isTest;
     const payload: UserJwtPayload = {
       sub: user.id,
       email: user.email,
       name: user.name,
       role: 'user',
+      dev,
     };
     const token = await this.jwtService.signAsync(payload);
     return {
       token,
       expiresAt: Date.now() + TOKEN_TTL_MS,
-      user: { id: user.id, name: user.name, email: user.email },
+      user: { id: user.id, name: user.name, email: user.email, dev },
     };
   }
 

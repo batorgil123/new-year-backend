@@ -66,7 +66,7 @@ export class GamesController {
       todayAttempt: todayAttempt?.status ?? 'none',
       loginPoints,
       me: board.me,
-      devMode: isDevMode(),
+      devMode: isDevMode(req),
     };
   }
 
@@ -89,13 +89,15 @@ export class GamesController {
 
   // ---- Developer mode only (404 otherwise) ----
 
-  private requireDev() {
-    if (!isDevMode()) throw new NotFoundException();
+  // Only admins and test accounts (token `dev`); 404 for everyone else
+  private requireDev(req: UserRequest) {
+    if (!isDevMode(req)) throw new NotFoundException();
   }
 
   @Get('dev/users')
-  async devUsers() {
-    this.requireDev();
+  @UseGuards(UserGuard)
+  async devUsers(@Req() req: UserRequest) {
+    this.requireDev(req);
     return this.users
       .find({ isTest: true }, { _id: 0, id: 1, name: 1, email: 1 })
       .sort({ email: 1 })
@@ -104,15 +106,17 @@ export class GamesController {
 
   /** The DEV day picker labels each date with that day's game. */
   @Get('dev/schedule')
-  devSchedule() {
-    this.requireDev();
+  @UseGuards(UserGuard)
+  devSchedule(@Req() req: UserRequest) {
+    this.requireDev(req);
     return SCHEDULE;
   }
 
   /** Sign in as a seeded test account without a real login. */
   @Post('dev/login')
-  async devLogin(@Body() body: { email?: string }) {
-    this.requireDev();
+  @UseGuards(UserGuard)
+  async devLogin(@Req() req: UserRequest, @Body() body: { email?: string }) {
+    this.requireDev(req);
     const email = body?.email?.trim().toLowerCase() ?? '';
     const user = await this.users.exists({ email, isTest: true });
     if (!user) throw new UnauthorizedException('Not a test account');
@@ -123,7 +127,7 @@ export class GamesController {
   @Post('dev/reset')
   @UseGuards(UserGuard)
   async devReset(@Req() req: UserRequest, @Body() body: { day?: string }) {
-    this.requireDev();
+    this.requireDev(req);
     const day = body?.day ?? getGameDay(requestNow(req)).day;
     if (!SCHEDULE.some((d) => d.day === day)) {
       throw new BadRequestException(`${day} is not a game day`);
@@ -143,8 +147,9 @@ export class GamesController {
    * when one is set): left over from testing a later DEV date.
    */
   @Post('dev/clean-future')
+  @UseGuards(UserGuard)
   async devCleanFuture(@Req() req: UserRequest) {
-    this.requireDev();
+    this.requireDev(req);
     const today = getGameDay(requestNow(req)).day;
     const testIds = (
       await this.users.find({ isTest: true }, { id: 1, _id: 0 }).lean()
@@ -161,8 +166,9 @@ export class GamesController {
 
   /** Replace the fake players: 170 with scores for every game day up to "now". */
   @Post('dev/fill')
+  @UseGuards(UserGuard)
   async devFill(@Req() req: UserRequest) {
-    this.requireDev();
+    this.requireDev(req);
     await this.clearFake();
     const gameDay = getGameDay(requestNow(req));
     // Before the start there's nothing to show yet, so fill the whole event
@@ -184,8 +190,9 @@ export class GamesController {
   }
 
   @Post('dev/clear')
-  async devClear() {
-    this.requireDev();
+  @UseGuards(UserGuard)
+  async devClear(@Req() req: UserRequest) {
+    this.requireDev(req);
     const removed = await this.clearFake();
     await this.leaderboard.bump();
     return { removed };

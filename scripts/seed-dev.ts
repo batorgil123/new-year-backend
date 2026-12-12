@@ -1,9 +1,8 @@
-// Developer-mode seed (GAMES_SPEC §11): 5 test accounts. `npm run seed:dev` also loads
-// the sample content. Refuses to run unless developer mode is on, so it can't touch prod.
+// Test accounts (GAMES_SPEC §11): 5 hidden test players that admins can switch to from the
+// DEV panel. `npm run seed:dev` also loads the sample content. Safe to rerun (upserts).
 import 'dotenv/config';
 import { connect, disconnect, model } from 'mongoose';
 import { UserSchema } from '../src/db/schemas';
-import { isDevMode } from '../src/games/dev-mode';
 
 const TEST_USERS = [
   { n: 1, name: 'Тест Болд', color: '#e8b54a' },
@@ -14,11 +13,6 @@ const TEST_USERS = [
 ];
 
 async function main() {
-  if (!isDevMode()) {
-    throw new Error(
-      'seed:dev needs DEV_MODE=true and NODE_ENV=development in .env',
-    );
-  }
   await connect(process.env.MONGODB_URI!, {
     dbName: process.env.MONGODB_DB ?? 'new-year',
   });

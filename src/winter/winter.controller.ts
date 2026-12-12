@@ -1,3 +1,4 @@
+import { rosterNumberFields } from '../db/mcst';
 import {
   BadRequestException,
   Body,
@@ -13,7 +14,6 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { UserGuard, type UserRequest } from '../auth/user.guard';
-import { mcstEmployees } from '../db/mcst';
 import { UserEntity } from '../db/schemas';
 import { REVEALS, isRevealId } from '../config/reveals';
 import { previewReveal, requestNow } from '../games/dev-mode';
@@ -46,13 +46,16 @@ export class WinterController {
   async profile(@Req() req: UserRequest) {
     const user = await this.users
       .findOne({ id: req.portalUser.sub })
-      .select('email name company hiredOn winterHighlights isAdmin isTest')
+      .select(
+        'id name company hiredOn winterHighlights isAdmin isTest mcstEmployeeNo tpgEmployeeNo tppiEmployeeNo emEmployeeNo birthDay zodiac position department',
+      )
       .lean();
     if (!user) throw new NotFoundException('Оролцогч олдсонгүй');
-    const roster = mcstEmployees(this.users.db);
-    const employee = user.isTest
-      ? null
-      : await roster.findOne({ email: user.email });
+    const employee =
+      !user.isTest &&
+      Object.values(rosterNumberFields).some((field) => user[field] != null)
+        ? user
+        : null;
     const groups = employee && [
       {
         title: 'Ижил орд',
@@ -66,29 +69,39 @@ export class WinterController {
       },
       {
         title: 'Ижил өдөр ажилд орсон',
-        value: employee.hiredOn.slice(5),
-        filter: { hiredOn: { $regex: `-${employee.hiredOn.slice(5)}$` } },
+        value: (employee.hiredOn ?? '').slice(5),
+        filter: {
+          hiredOn: { $regex: `-${(employee.hiredOn ?? '').slice(5)}$` },
+        },
       },
     ];
     const wrapUps =
       employee && groups
         ? await Promise.all(
-            groups.map(async ({ title, value, filter }) => ({
-              title,
-              value,
-              people: (
-                await roster
-                  .find({ ...filter, employeeNo: { $ne: employee.employeeNo } })
-                  .project<{ name: string }>({ name: 1, _id: 0 })
-                  .sort({ name: 1, employeeNo: 1 })
-                  .toArray()
-              ).map(({ name }) => name),
-            })),
+            groups
+              .filter(({ value }) => value)
+              .map(async ({ title, value, filter }) => ({
+                title,
+                value,
+                people: (
+                  await this.users
+                    .find({
+                      ...filter,
+                      id: { $ne: employee.id },
+                      $or: Object.values(rosterNumberFields).map((field) => ({
+                        [field]: { $exists: true },
+                      })),
+                    })
+                    .select('name -_id')
+                    .sort({ name: 1, id: 1 })
+                    .lean()
+                ).map(({ name }) => name),
+              })),
           )
         : undefined;
     return {
       name: employee?.name ?? user.name,
-      company: employee ? 'MCST' : user.company,
+      company: user.company,
       hiredOn: employee?.hiredOn ?? user.hiredOn ?? null,
       ...(employee && {
         department: employee.department,

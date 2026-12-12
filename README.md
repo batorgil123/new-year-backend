@@ -127,11 +127,11 @@ npm run import:mcst -- /path/to/roster.xlsx --apply
 ```
 
 The first command validates the MCST worksheet and prints counts. The second upserts
-records by employee number into `mcst_employees` in the configured MongoDB database.
+MCST profiles into `users`, matching by employee number or email.
 Employees with no email still count in the three matching groups. Fill in their
 confirmed addresses in the workbook and reimport to enable first sign-in.
 
 Employees use the portal's email and password flow. On first sign-in they choose
 a password. Existing accounts keep their passwords. The recap uses the signed-in
-account's email to look up the roster entry and matches zodiac signs, birthdays,
+account's MCST profile and matches zodiac signs, birthdays,
 and hire anniversaries. Birthday and hire anniversary matches use month and day.

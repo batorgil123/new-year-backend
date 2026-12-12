@@ -4,12 +4,21 @@ export type McstEmployee = {
   employeeNo: number;
   name: string;
   email: string | null;
-  birthDay: string;
-  hiredOn: string;
-  zodiac: string;
+  birthDay: string | null;
+  hiredOn: string | null;
+  zodiac: string | null;
   department: string;
   position: string;
 };
+
+export const rosterNumberFields = {
+  MCST: 'mcstEmployeeNo',
+  TPG: 'tpgEmployeeNo',
+  TPPI: 'tppiEmployeeNo',
+  EM: 'emEmployeeNo',
+} as const;
+
+export type RosterCompany = keyof typeof rosterNumberFields;
 
 export function mcstEmployees(db: Connection) {
   return db.collection<McstEmployee>('mcst_employees');

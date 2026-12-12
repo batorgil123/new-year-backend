@@ -1,8 +1,8 @@
 import type { Request } from 'express';
 import type { UserRequest } from '../auth/user.guard';
 
-// Developer tools (GAMES_SPEC §11): only for signed-in admins and test accounts.
-// The `dev` flag is set in the token at sign-in (isAdmin || isTest), so changing
+// Developer tools (GAMES_SPEC §11): only for signed-in admins (isAdmin).
+// The `dev` flag is set in the token at sign-in (isAdmin only), so changing
 // someone's rights takes effect at their next sign-in.
 export function isDevMode(req: Request): boolean {
   return !!(req as Partial<UserRequest>).portalUser?.dev;

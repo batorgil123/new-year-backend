@@ -2,6 +2,8 @@ import {
   FINAL_CLOSE,
   FIRST_DAY,
   GAME_TIMEZONE,
+  LAST_DAY,
+  OPENS_AT,
   SCHEDULE,
   gameForDay,
   type GameType,
@@ -26,6 +28,8 @@ export type GameDay = {
   startsAt: string;
   /** No more points after this */
   closesAt: string;
+  /** Today's playing hours (Ulaanbaatar): 12:00 until midnight, on 24 Dec until 15:00 */
+  hours: { opensAt: string; closesAt: string; open: boolean } | null;
 };
 
 const parts = new Intl.DateTimeFormat('en-CA', {
@@ -50,10 +54,47 @@ export function ubDateTime(now: Date) {
 
 export const STARTS_AT = new Date(`${FIRST_DAY}T00:00:00+08:00`);
 
+/**
+ * A game started before closing can still be finished: actions are accepted up to
+ * 10 minutes after the start, even past midnight (or 24 Dec 15:00).
+ */
+export const MAX_PLAY_MS = 10 * 60_000;
+
+/** The board takes no more points after this: the last game started by 15:00 has ended. */
+export const FINAL_BOARD = new Date(FINAL_CLOSE.getTime() + MAX_PLAY_MS);
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/** When a game day's game can be started: [opensAt, closesAt) */
+export function hoursFor(day: string) {
+  const midnight = new Date(`${day}T00:00:00+08:00`).getTime();
+  return {
+    opensAt: new Date(`${day}T${OPENS_AT}:00+08:00`),
+    closesAt: day === LAST_DAY ? FINAL_CLOSE : new Date(midnight + DAY_MS),
+  };
+}
+
+/** Until when a started attempt still takes answers and moves */
+export function playableUntil(attempt: { day: string; startedAt: Date }) {
+  return new Date(
+    Math.max(
+      hoursFor(attempt.day).closesAt.getTime(),
+      attempt.startedAt.getTime() + MAX_PLAY_MS,
+    ),
+  );
+}
+
+/** Started (a DEV clock set back can't revive a later day's game) and not past its limit */
+export const stillPlayable = (
+  attempt: { day: string; startedAt: Date },
+  now: Date,
+) => attempt.startedAt <= now && now < playableUntil(attempt);
+
 export function getGameDay(now: Date): GameDay {
   const { day, time } = ubDateTime(now);
   const state: GameState =
     now < STARTS_AT ? 'before' : now >= FINAL_CLOSE ? 'closed' : 'active';
+  const window = state === 'active' && gameForDay(day) ? hoursFor(day) : null;
   return {
     now: now.toISOString(),
     day,
@@ -62,7 +103,23 @@ export function getGameDay(now: Date): GameDay {
     game: state === 'active' ? gameForDay(day) : null,
     startsAt: STARTS_AT.toISOString(),
     closesAt: FINAL_CLOSE.toISOString(),
+    hours: window && {
+      opensAt: window.opensAt.toISOString(),
+      closesAt: window.closesAt.toISOString(),
+      open: now >= window.opensAt && now < window.closesAt,
+    },
   };
+}
+
+/** Why a new game can't be started now, or null when it can */
+export function startRefusal(gameDay: GameDay): string | null {
+  if (gameDay.state === 'closed')
+    return 'Тоглоом дууссан. Эцсийн дүнг онооны самбараас харна уу';
+  if (!gameDay.hours) return 'Өнөөдрийн тоглоом нээлттэй биш байна';
+  if (gameDay.hours.open) return null;
+  return new Date(gameDay.now) < new Date(gameDay.hours.opensAt)
+    ? `Тоглоом ${OPENS_AT}-д нээгдэнэ`
+    : 'Өнөөдрийн тоглоом хаагдсан';
 }
 
 export type CalendarStatus = 'played' | 'missed' | 'today' | 'locked';
@@ -70,9 +127,13 @@ export type CalendarStatus = 'played' | 'missed' | 'today' | 'locked';
 /**
  * The 11-day strip: played / missed / today / locked for one player. A day after
  * today (the DEV clock's today in developer mode) is always locked, even if a test
- * attempt was saved for it.
+ * attempt was saved for it. With `scores`, a played day also carries its points.
  */
-export function calendar(gameDay: GameDay, playedDays: ReadonlySet<string>) {
+export function calendar(
+  gameDay: GameDay,
+  playedDays: ReadonlySet<string>,
+  scores?: ReadonlyMap<string, number>,
+) {
   return SCHEDULE.map(({ day, game }) => {
     let status: CalendarStatus;
     if (gameDay.state !== 'closed' && day > gameDay.day) status = 'locked';
@@ -81,6 +142,8 @@ export function calendar(gameDay: GameDay, playedDays: ReadonlySet<string>) {
       status = 'today';
     else if (gameDay.state === 'closed' || day < gameDay.day) status = 'missed';
     else status = 'locked';
-    return { day, game, status };
+    return status === 'played' && scores
+      ? { day, game, status, points: scores.get(day) ?? 0 }
+      : { day, game, status };
   });
 }

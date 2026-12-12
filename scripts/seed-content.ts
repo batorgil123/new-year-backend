@@ -19,9 +19,7 @@ import {
   checkConnections,
   checkOrganizers,
   checkTrivia,
-  checkWordGuess,
   connectionsPuzzle,
-  wordGuessPuzzle,
   type Checked,
 } from '../src/games/content';
 import {
@@ -61,7 +59,6 @@ async function main() {
   console.log(`Content: ${dir}`);
   const trivia = load('trivia.json', checkTrivia);
   const connections = load('connections.json', checkConnections);
-  const word = load('wordguess.json', checkWordGuess);
   // Real emails only: sample content never sets organisers
   const organizers = sample ? null : load('organizers.json', checkOrganizers);
   if (checkOnly) return console.log('Check only: nothing written.');
@@ -129,10 +126,9 @@ async function main() {
       console.log(`puzzles ${day}: removed a puzzle for another game`);
   }
 
-  const puzzles = [
-    connections && connectionsPuzzle(connections),
-    word && wordGuessPuzzle(word),
-  ].filter((p) => p !== null);
+  const puzzles = [connections && connectionsPuzzle(connections)].filter(
+    (p) => p !== null,
+  );
   for (const p of puzzles) {
     const existing = await Puzzle.findOne({ day: p.day }, { source: 1 }).lean();
     if (sample && existing?.source === 'content') {

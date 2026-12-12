@@ -1,4 +1,12 @@
-import { calendar, getGameDay } from './day-engine';
+import {
+  FINAL_BOARD,
+  calendar,
+  getGameDay,
+  hoursFor,
+  playableUntil,
+  startRefusal,
+  stillPlayable,
+} from './day-engine';
 import { isDevMode, requestNow } from './dev-mode';
 import type { Request } from 'express';
 
@@ -17,7 +25,7 @@ describe('getGameDay', () => {
       state: 'active',
       day: '2026-12-15',
       time: '00:30',
-      game: 'dominoes',
+      game: 'snowrun',
     });
   });
 
@@ -105,5 +113,49 @@ describe('developer mode', () => {
     expect(requestNow(req(clock, true)).toISOString()).toBe(
       '2026-12-20T02:00:00.000Z',
     );
+  });
+});
+
+describe('opening hours (12:00 until midnight, 24 Dec until 15:00)', () => {
+  const ub = (s: string) => new Date(`${s}+08:00`);
+
+  it('refuses a start at 11:59 and allows one at 12:00 and 23:59', () => {
+    expect(startRefusal(at('2026-12-16T11:59:59+08:00'))).toBe(
+      'Тоглоом 12:00-д нээгдэнэ',
+    );
+    expect(at('2026-12-16T11:59:59+08:00').hours?.open).toBe(false);
+    expect(startRefusal(at('2026-12-16T12:00:00+08:00'))).toBeNull();
+    expect(startRefusal(at('2026-12-16T23:59:59+08:00'))).toBeNull();
+  });
+
+  it('still gives login points from 00:00: the day is active before the game opens', () => {
+    expect(at('2026-12-16T00:00:00+08:00')).toMatchObject({
+      state: 'active',
+      game: 'trivia',
+      hours: { open: false },
+    });
+  });
+
+  it('closes 24 Dec at 15:00', () => {
+    expect(startRefusal(at('2026-12-24T14:59:59+08:00'))).toBeNull();
+    const after = at('2026-12-24T15:00:00+08:00');
+    expect(after.state).toBe('closed');
+    expect(startRefusal(after)).not.toBeNull();
+    expect(hoursFor('2026-12-24').closesAt).toEqual(ub('2026-12-24T15:00:00'));
+  });
+
+  it('lets a late start finish within 10 minutes, but not later', () => {
+    const late = { day: '2026-12-16', startedAt: ub('2026-12-16T23:58:00') };
+    expect(playableUntil(late)).toEqual(ub('2026-12-17T00:08:00'));
+    expect(stillPlayable(late, ub('2026-12-17T00:05:00'))).toBe(true);
+    expect(stillPlayable(late, ub('2026-12-17T00:08:00'))).toBe(false);
+    // An afternoon start is playable until midnight, not only 10 minutes
+    const early = { day: '2026-12-16', startedAt: ub('2026-12-16T13:00:00') };
+    expect(stillPlayable(early, ub('2026-12-16T23:59:00'))).toBe(true);
+    expect(stillPlayable(early, ub('2026-12-17T00:00:00'))).toBe(false);
+    // 24 Dec: started 14:59, playable until 15:09; the board freezes at 15:10
+    const final = { day: '2026-12-24', startedAt: ub('2026-12-24T14:59:00') };
+    expect(playableUntil(final)).toEqual(ub('2026-12-24T15:09:00'));
+    expect(FINAL_BOARD).toEqual(ub('2026-12-24T15:10:00'));
   });
 });

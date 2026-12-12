@@ -7,7 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { randomInt } from 'node:crypto';
 import { Model, Types } from 'mongoose';
 import { daysFor } from './config/schedule';
-import { getGameDay } from './day-engine';
+import { getGameDay, startRefusal, stillPlayable } from './day-engine';
 import { seededShuffle } from './content';
 import {
   AttemptEntity,
@@ -42,17 +42,44 @@ export class TriviaService {
     private readonly leaderboard: LeaderboardService,
   ) {}
 
-  /** Today must be an open trivia day. */
+  /** Today must be a trivia day within its hours (12:00 until closing). */
   private today(now: Date) {
     const gameDay = getGameDay(now);
+    const refusal = startRefusal(gameDay);
+    if (gameDay.state === 'closed') throw new ConflictException(refusal);
     if (gameDay.state !== 'active' || gameDay.game !== 'trivia') {
       throw new ForbiddenException('Өнөөдөр асуултын өдөр биш');
     }
+    if (refusal) throw new ConflictException(refusal);
     return gameDay.day;
+  }
+
+  /**
+   * The trivia in progress (it may run past midnight: up to 10 minutes after the start),
+   * otherwise today's attempt.
+   */
+  private async current(userId: string, now: Date) {
+    const live = await this.attempts
+      // startedAt ≤ now: a DEV clock set back leaves a later day's game alone
+      .findOne({
+        userId,
+        gameType: 'trivia',
+        status: 'started',
+        startedAt: { $lte: now },
+      })
+      .sort({ startedAt: -1 });
+    if (live && stillPlayable(live, now)) return live;
+    if (live) await this.sync(live, now); // closes it as expired
+    return this.attempts.findOne({ userId, day: getGameDay(now).day });
   }
 
   async state(userId: string, now: Date, showAnswer: boolean) {
     const gameDay = getGameDay(now);
+    const playing = await this.current(userId, now);
+    if (playing?.status === 'started') {
+      const rows = await this.sync(playing, now);
+      return this.view(playing, rows, now, showAnswer);
+    }
     if (gameDay.state !== 'active' || gameDay.game !== 'trivia') {
       // Not a trivia day (the café can be opened any day): say when the next one is
       return {
@@ -109,8 +136,7 @@ export class TriviaService {
 
   /** Show the next question when the player asks for it. */
   async next(userId: string, now: Date, showAnswer: boolean) {
-    const day = this.today(now);
-    const attempt = await this.attempts.findOne({ userId, day });
+    const attempt = await this.current(userId, now);
     if (!attempt) throw new ConflictException('Тоглоом эхлээгүй байна');
     const rows = await this.sync(attempt, now);
     const open = rows.some((r) => !r.answeredAt);
@@ -131,9 +157,9 @@ export class TriviaService {
     slot: number,
     showAnswer: boolean,
   ) {
-    const day = this.today(now);
-    const attempt = await this.attempts.findOne({ userId, day });
+    const attempt = await this.current(userId, now);
     if (!attempt) throw new ConflictException('Тоглоом эхлээгүй байна');
+    const day = attempt.day;
     if (!Number.isInteger(slot) || slot < 0 || slot > 3) {
       throw new ConflictException('Хариултаа сонгоно уу');
     }
@@ -212,8 +238,7 @@ export class TriviaService {
 
     const allAnswered =
       rows.length === TRIVIA_QUESTIONS && rows.every((r) => r.answeredAt);
-    const today = getGameDay(now);
-    const dayOver = today.state !== 'active' || today.day !== attempt.day;
+    const dayOver = !stillPlayable(attempt, now);
     if (allAnswered || dayOver) {
       const answered = rows.filter((r) => r.answeredAt);
       const durationMs = answered.reduce(

@@ -14,9 +14,11 @@ import {
 import { AppStateEntity, UserEntity } from '../db/schemas';
 import { DAILY_LOGIN_POINTS, PRIZE_TIERS } from './config/prizes';
 import { FINAL_CLOSE } from './config/schedule';
-import { getGameDay } from './day-engine';
+import { FINAL_BOARD, getGameDay } from './day-engine';
 import { AttemptEntity, DailyLoginEntity } from './game.schemas';
 import {
+  boardHiddenEmails,
+  boardRows,
   pointsToPrize,
   rankPlayers,
   wouldBeRank,
@@ -63,8 +65,8 @@ export class LeaderboardService {
   }
 
   /**
-   * Totals per player. Only points earned before the final close count,
-   * which is what freezes the board at 24 Dec 15:00.
+   * Totals per player. No game starts after 24 Dec 15:00, and one started before can
+   * still finish until 15:10 (FINAL_BOARD): then the board is frozen.
    */
   private async totals() {
     const [logins, games] = await Promise.all([
@@ -84,7 +86,7 @@ export class LeaderboardService {
             $or: [
               {
                 status: { $in: ['finished', 'expired'] },
-                finishedAt: { $lt: FINAL_CLOSE },
+                finishedAt: { $lt: FINAL_BOARD },
               },
               { status: 'started', startedAt: { $lt: FINAL_CLOSE } },
             ],
@@ -115,6 +117,7 @@ export class LeaderboardService {
         {
           _id: 0,
           id: 1,
+          email: 1,
           name: 1,
           department: 1,
           isOrganizer: 1,
@@ -125,6 +128,7 @@ export class LeaderboardService {
       .lean();
     const loginBy = new Map(logins.map((l) => [l._id, l.points]));
     const gameBy = new Map(games.map((g) => [g._id, g]));
+    const offBoard = boardHiddenEmails();
     return people.map((u) => {
       const g = gameBy.get(u.id);
       const totals: PlayerTotals = {
@@ -136,7 +140,11 @@ export class LeaderboardService {
         durationMs: g?.durationMs ?? 0,
         lastFinishedAt: g?.last ?? null,
       };
-      return { totals, hidden: !!u.isTest || !!u.disqualified };
+      const hidden =
+        !!u.isTest ||
+        !!u.disqualified ||
+        offBoard.has((u.email ?? '').toLowerCase());
+      return { totals, hidden };
     });
   }
 
@@ -156,7 +164,10 @@ export class LeaderboardService {
     }));
   }
 
-  /** Public board: names, departments, points, places, prizes. Never emails. */
+  /**
+   * Public board: names, departments, points, places, prizes. Never emails. Places 1–50
+   * only, plus the player's own row when they are further down.
+   */
   async board(userId: string, now: Date) {
     const all = await this.totals();
     const ranked = rankPlayers(
@@ -170,9 +181,10 @@ export class LeaderboardService {
     if (!row && mine && !organizer) rank = wouldBeRank(ranked, mine.totals);
 
     return {
+      // Players see "Эцсийн дүн" from 15:00; a game started before then can add points until 15:10
       final: now >= FINAL_CLOSE,
       prizes: PRIZE_TIERS,
-      rows: ranked.map((p) => ({
+      rows: boardRows(ranked, userId).map((p) => ({
         rank: p.rank,
         name: p.name,
         department: p.department,
@@ -185,7 +197,7 @@ export class LeaderboardService {
         rank,
         points,
         organizer,
-        /** Test or disqualified accounts are not on the public board */
+        /** Test, disqualified or BOARD_HIDDEN_EMAILS accounts are not on the public board */
         hidden: !!mine?.hidden,
         toPrize: organizer ? null : pointsToPrize(ranked, rank, points),
       },

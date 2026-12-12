@@ -16,7 +16,6 @@ export type ConnectionsGroup = {
   level: number;
 };
 export type ConnectionsSet = { day: string; groups: ConnectionsGroup[] };
-export type WordGuess = { day: string; word: string };
 
 export type Checked<T> = {
   value: T | null;
@@ -26,7 +25,6 @@ export type Checked<T> = {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Mongolian Cyrillic capitals, including Ө and Ү */
-const MN_WORD = /^[А-ЯЁӨҮ]{5}$/u;
 
 const isText = (v: unknown): v is string =>
   typeof v === 'string' && v.trim().length > 0;
@@ -147,29 +145,6 @@ export function checkConnections(input: unknown): Checked<ConnectionsSet> {
   };
 }
 
-export function checkWordGuess(input: unknown): Checked<WordGuess> {
-  const errors: string[] = [];
-  const raw = input as Record<string, unknown> | null;
-  const day = raw?.day;
-  const word =
-    typeof raw?.word === 'string' ? raw.word.trim().toUpperCase() : '';
-
-  if (typeof day !== 'string' || !daysFor('wordguess').includes(day)) {
-    errors.push(
-      `wordguess: day must be a Word guess day (${daysFor('wordguess').join(', ')})`,
-    );
-  }
-  if (!MN_WORD.test(word)) {
-    errors.push('wordguess: word must be exactly 5 Mongolian Cyrillic letters');
-  }
-  // No hint: the word is guessed from the colours alone (an old hint field is ignored)
-  return {
-    value: errors.length ? null : { day: day as string, word },
-    errors,
-    warnings: [],
-  };
-}
-
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** content/organizers.json: the organisers' email addresses (§13), usually 4. */
@@ -238,15 +213,5 @@ export function connectionsPuzzle(set: ConnectionsSet) {
       ),
     },
     solution: { groups: set.groups },
-  };
-}
-
-export function wordGuessPuzzle(w: WordGuess) {
-  return {
-    day: w.day,
-    gameType: 'wordguess' as const,
-    seed: `${w.day}:wordguess`,
-    data: { length: 5 },
-    solution: { word: w.word },
   };
 }

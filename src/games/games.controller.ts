@@ -18,7 +18,12 @@ import { AuthService } from '../auth/auth.service';
 import { UserGuard, type UserRequest } from '../auth/user.guard';
 import { UserEntity } from '../db/schemas';
 import { SCHEDULE } from './config/schedule';
-import { calendar, getGameDay } from './day-engine';
+import {
+  calendar,
+  getGameDay,
+  playableUntil,
+  stillPlayable,
+} from './day-engine';
 import { FAKE_PREFIX, fakeLeaderboard } from './dev-fill';
 import { isDevMode, requestNow } from './dev-mode';
 import {
@@ -53,21 +58,60 @@ export class GamesController {
     const userId = req.portalUser.sub;
     const loginPoints = await this.leaderboard.checkin(userId, now);
     const gameDay = getGameDay(now);
+    await this.expireStale(userId, now);
     const [attempts, board] = await Promise.all([
-      this.attempts.find({ userId }, { day: 1, status: 1, _id: 0 }).lean(),
+      this.attempts
+        .find({ userId }, { day: 1, status: 1, score: 1, _id: 0 })
+        .lean(),
       this.leaderboard.board(userId, now),
     ]);
     const played = attempts.filter((a) => a.status !== 'started');
     const todayAttempt = attempts.find((a) => a.day === gameDay.day);
     return {
       ...gameDay,
-      calendar: calendar(gameDay, new Set(played.map((a) => a.day))),
+      calendar: calendar(
+        gameDay,
+        new Set(played.map((a) => a.day)),
+        new Map(played.map((a) => [a.day, a.score ?? 0])),
+      ),
       /** none | started (resume) | finished | expired */
       todayAttempt: todayAttempt?.status ?? 'none',
       loginPoints,
       me: board.me,
       devMode: isDevMode(req),
     };
+  }
+
+  /**
+   * A game left open past its limit (closing time, or 10 minutes after a late start)
+   * is closed as expired, so its day shows as played and nobody can go on with it.
+   */
+  private async expireStale(userId: string, now: Date) {
+    const started = await this.attempts
+      .find({ userId, status: 'started' }, { day: 1, startedAt: 1 })
+      .lean();
+    const stale = started.filter(
+      (a) => a.startedAt <= now && !stillPlayable(a, now),
+    );
+    if (!stale.length) return;
+    await this.attempts.bulkWrite(
+      stale.map((a) => {
+        const until = playableUntil(a);
+        return {
+          updateOne: {
+            filter: { _id: a._id, status: 'started' },
+            update: {
+              $set: {
+                status: 'expired',
+                finishedAt: until,
+                durationMs: until.getTime() - a.startedAt.getTime(),
+              },
+            },
+          },
+        };
+      }),
+    );
+    await this.leaderboard.bump();
   }
 
   /** "Онооны самбар": every player's place, points and prize. No emails. */

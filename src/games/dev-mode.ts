@@ -1,19 +1,19 @@
 import type { Request } from 'express';
+import type { UserRequest } from '../auth/user.guard';
 
-// Developer mode (GAMES_SPEC §11). Needs DEV_MODE=true AND NODE_ENV=development,
-// so a production deploy (NODE_ENV=production, or unset) can never turn it on.
-export function isDevMode(): boolean {
-  return (
-    process.env.DEV_MODE === 'true' && process.env.NODE_ENV === 'development'
-  );
+// Developer tools (GAMES_SPEC §11): only for signed-in admins and test accounts.
+// The `dev` flag is set in the token at sign-in (isAdmin || isTest), so changing
+// someone's rights takes effect at their next sign-in.
+export function isDevMode(req: Request): boolean {
+  return !!(req as Partial<UserRequest>).portalUser?.dev;
 }
 
 /** Header the DEV panel sends to override the clock for this browser session. */
 export const DEV_NOW_HEADER = 'x-dev-now';
 
-/** Current time, or the DEV panel's override when developer mode is on. */
+/** Current time, or the DEV panel's override for admins and test accounts. */
 export function requestNow(req: Request): Date {
-  if (isDevMode()) {
+  if (isDevMode(req)) {
     const raw = req.headers[DEV_NOW_HEADER];
     const value = Array.isArray(raw) ? raw[0] : raw;
     const t = value ? Date.parse(value) : NaN;
@@ -26,4 +26,4 @@ export function requestNow(req: Request): Date {
 export const DEV_PREVIEW_REVEAL_HEADER = 'x-dev-preview-reveal';
 
 export const previewReveal = (req: Request): boolean =>
-  isDevMode() && req.headers[DEV_PREVIEW_REVEAL_HEADER] === '1';
+  isDevMode(req) && req.headers[DEV_PREVIEW_REVEAL_HEADER] === '1';

@@ -154,7 +154,7 @@ export class AuthService {
     if (!clean) return null;
     const user = await this.userModel.findOne({ email: clean }).lean();
     if (!user) return null;
-    const dev = !!user.isAdmin || !!user.isTest;
+    const dev = !!user.isAdmin;
     const payload: UserJwtPayload = {
       sub: user.id,
       email: user.email,

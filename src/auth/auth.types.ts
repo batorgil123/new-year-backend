@@ -21,7 +21,7 @@ export interface UserJwtPayload {
   email: string;
   name: string;
   role: 'user';
-  /** isAdmin || isTest — dev хэрэгсэл (цаг солих, хариу харах, test хэрэглэгч) */
+  /** isAdmin — dev хэрэгсэл (цаг солих, хариу харах, test хэрэглэгч) */
   dev?: boolean;
 }
 

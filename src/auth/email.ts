@@ -31,6 +31,7 @@ export function allowedDomains(env = process.env): string[] {
 
 export function domainAllowed(email: string, domains: string[]): boolean {
   const domain = email.slice(email.lastIndexOf('@') + 1);
+  if (domain === 'roster.invalid') return false;
   return domains.some((d) =>
     d.startsWith('.')
       ? domain.endsWith(d) && domain.length > d.length

@@ -35,7 +35,14 @@ export class UserEntity {
    *  Баг гэж байхгүй: нэг ширээнд суусан хүмүүс нэг групп. */
   @Prop() tableNo?: number;
 
-  @Prop() hiredOn?: string;
+  @Prop({ type: String }) hiredOn?: string | null;
+  @Prop() mcstEmployeeNo?: number;
+  @Prop() tpgEmployeeNo?: number;
+  @Prop() tppiEmployeeNo?: number;
+  @Prop() emEmployeeNo?: number;
+  @Prop({ type: String }) birthDay?: string | null;
+  @Prop({ type: String }) zodiac?: string | null;
+  @Prop() position?: string;
   @Prop({ type: [String], default: [] }) winterHighlights?: string[];
 
   // Games (GAMES_SPEC §5 profiles): `name` is the display name; players can't change it

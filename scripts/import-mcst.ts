@@ -7,7 +7,8 @@ import {
   domainAllowed,
   normalizeEmail,
 } from '../src/auth/email';
-import { mcstEmployees, McstEmployee, zodiacFor } from '../src/db/mcst';
+import { McstEmployee, type RosterCompany, zodiacFor } from '../src/db/mcst';
+import { importMcstUsers } from './mcst-user-import';
 
 function validDate(value: string) {
   return (
@@ -18,28 +19,69 @@ function validDate(value: string) {
 }
 
 async function main() {
-  const [path, flag] = process.argv.slice(2);
-  if (!path || (flag && flag !== '--apply')) {
-    throw new Error('Usage: npm run import:mcst -- <workbook.xlsx> [--apply]');
+  const [path, ...flags] = process.argv.slice(2);
+  const companyFlags = {
+    '--tpg': 'TPG',
+    '--tppi': 'TPPI',
+    '--em': 'EM',
+  } as const;
+  const companyOptions = flags.filter(
+    (flag): flag is keyof typeof companyFlags =>
+      Object.hasOwn(companyFlags, flag),
+  );
+  const company: RosterCompany = companyOptions.length
+    ? companyFlags[companyOptions[0]]
+    : 'MCST';
+  const apply = flags.includes('--apply');
+  if (
+    !path ||
+    companyOptions.length > 1 ||
+    flags.some(
+      (flag) => flag !== '--apply' && !Object.hasOwn(companyFlags, flag),
+    )
+  ) {
+    throw new Error(
+      'Usage: npm run import:mcst -- <workbook.xlsx> [--tpg|--tppi|--em] [--apply]',
+    );
   }
+  const trustedDomains = {
+    MCST: [],
+    TPG: ['techpack.mn', 'mcst.mn'],
+    TPPI: ['powerintel.mn'],
+    EM: ['emconsulting.mn'],
+  }[company];
+  const strict = company === 'MCST';
+  const combinedRoster = company === 'TPPI' || company === 'EM';
   const employees = JSON.parse(
-    execFileSync('python3', [join(__dirname, 'read-mcst.py'), path], {
+    execFileSync('python3', [join(__dirname, 'read-mcst.py'), path, company], {
       encoding: 'utf8',
     }),
   ) as McstEmployee[];
-  if (!employees.length) throw new Error('MCST sheet has no employees');
+  if (!employees.length) throw new Error('Roster has no employees');
 
+  const emailCounts = new Map<string, number>();
+  if (!strict) {
+    for (const employee of employees) {
+      const email = normalizeEmail(employee.email);
+      if (email) emailCounts.set(email, (emailCounts.get(email) ?? 0) + 1);
+    }
+  }
   const ids = new Set<number>();
   const emails = new Set<string>();
   for (const employee of employees) {
     const { employeeNo, birthDay, hiredOn } = employee;
-    const email = normalizeEmail(employee.email);
+    const normalized = normalizeEmail(employee.email);
+    const confirmedEmail =
+      normalized &&
+      emailCounts.get(normalized) === 1 &&
+      domainAllowed(normalized, trustedDomains);
+    const email = strict || confirmedEmail ? normalized : null;
     if (
       !Number.isSafeInteger(employeeNo) ||
       ids.has(employeeNo) ||
-      !validDate(birthDay) ||
-      !validDate(hiredOn) ||
-      (employee.email && !email) ||
+      (birthDay == null ? strict : !validDate(birthDay)) ||
+      (hiredOn == null ? !combinedRoster : !validDate(hiredOn)) ||
+      (strict && employee.email && !email) ||
       (email && emails.has(email))
     ) {
       throw new Error(`Invalid or duplicate data for employee #${employeeNo}`);
@@ -50,8 +92,8 @@ async function main() {
     ids.add(employeeNo);
     if (email) emails.add(email);
     employee.email = email;
-    employee.birthDay = birthDay.slice(5);
-    employee.zodiac = zodiacFor(employee.birthDay);
+    employee.birthDay = birthDay?.slice(5) ?? null;
+    employee.zodiac = employee.birthDay ? zodiacFor(employee.birthDay) : null;
   }
 
   const summary = {
@@ -59,34 +101,18 @@ async function main() {
     withEmail: emails.size,
     withoutEmail: ids.size - emails.size,
   };
-  if (flag !== '--apply') {
-    console.log('Validated MCST roster', summary);
+  if (!apply) {
+    console.log(`Validated ${company} roster`, summary);
     return;
   }
 
   const mongo = await connect(process.env.MONGODB_URI!, {
     dbName: process.env.MONGODB_DB ?? 'new-year',
     serverSelectionTimeoutMS: 8000,
+    autoCreate: false,
+    autoIndex: false,
   });
-  const roster = mcstEmployees(mongo.connection);
-  await roster.createIndex({ employeeNo: 1 }, { unique: true });
-  await roster.createIndex(
-    { email: 1 },
-    {
-      unique: true,
-      partialFilterExpression: { email: { $type: 'string' } },
-    },
-  );
-  await roster.bulkWrite(
-    employees.map((employee) => ({
-      updateOne: {
-        filter: { employeeNo: employee.employeeNo },
-        update: { $set: employee },
-        upsert: true,
-      },
-    })),
-  );
-  console.log('Imported MCST roster', summary);
+  await importMcstUsers(mongo.connection, employees, true, company);
 }
 
 main()
